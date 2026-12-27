@@ -383,8 +383,10 @@
     </div>
 
     <div class="card" id="threshold-card" hidden>
-      <h3>Нижний порог</h3>
-      <div class="chip-row" id="threshold-chips"></div>
+      <label for="low-threshold-check" style="display:flex; align-items:center; gap:10px; font-size:15px; font-weight:700; cursor:pointer;">
+        <input type="checkbox" id="low-threshold-check" style="width:22px; height:22px; accent-color: var(--orange);">
+        <span>Низкий порог</span>
+      </label>
     </div>
 
     <div class="card" id="handle-card" hidden>
@@ -1885,17 +1887,15 @@ function renderThreshold() {
   card.hidden = !show;
   if (!show) { state.lowerThreshold = false; return; }
   if (typeof state.lowerThreshold !== 'boolean') state.lowerThreshold = false;
-  const opts = [
-    { v: false, label: 'Без порога' },
-    { v: true, label: 'С нижним порогом' },
-  ];
-  $('threshold-chips').innerHTML = opts.map(o => `<button class="chip ${!!state.lowerThreshold === o.v ? 'active' : ''}" data-threshold="${o.v ? '1' : '0'}">${o.label}</button>`).join('');
-  document.querySelectorAll('#threshold-chips .chip').forEach(btn => btn.addEventListener('click', () => {
-    state.lowerThreshold = btn.dataset.threshold === '1';
-    renderThreshold();
-    renderPrice();
-    saveDraft();
-  }));
+  const cb = $('low-threshold-check');
+  if (cb) {
+    cb.checked = !!state.lowerThreshold;
+    cb.onchange = () => {
+      state.lowerThreshold = !!cb.checked;
+      renderPrice();
+      saveDraft();
+    };
+  }
 }
 function renderHandles() {
   const card = $('handle-card');
@@ -2406,7 +2406,7 @@ function makeCartItem() {
   if (dir) parts.push(dir);
   const handleLabel = hasHandleChoice() ? currentHandleLabel() : '';
   if (handleLabel) parts.push('ручка: ' + handleLabel);
-  if (state.cat === 'partition' && state.lowerThreshold) parts.push('нижний порог');
+  if (state.cat === 'partition' && state.lowerThreshold) parts.push('низкий порог');
   return {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
