@@ -235,6 +235,24 @@
   .kp-visual-row img { width: 100%; max-width: 280px; height: auto; border: 1px solid #d5dde8; border-radius: 8px; display: block; margin: 0 auto; }
   .kp-visual-row figcaption { font-size: 10px; color: #555; margin-top: 3px; }
   @page { size: A4; margin: 12mm; }
+  .cut-page { margin: 0 0 18px; }
+  .cut-page + .cut-page { border-top: 1px dashed #b8c2d0; padding-top: 18px; }
+  .cut-card { margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid; }
+  .cut-table { width: 100%; border-collapse: collapse; }
+  .cut-table td { border: 1px solid #333; padding: 4px 8px; font-size: 9pt; vertical-align: top; }
+  .cut-title { text-align:center; font-size:12.5pt; font-weight:700; letter-spacing:0.3px; }
+  .cut-no { font-size:18pt; font-weight:800; letter-spacing:0.5px; }
+  .sketch-cell { width: 118px; text-align: center; vertical-align: middle; padding: 4px; }
+  .sketch-wrap { width: 106px; height: 150px; margin: 0 auto; }
+  .cut-footer { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .cut-footer td { border: 1px solid #333; font-size: 8.5pt; padding: 4px 8px; }
+  @media print {
+    .cut-page { margin: 0; padding: 0; border: none !important; }
+    .cut-page + .cut-page { border: none; padding: 0; }
+    .cut-page { page-break-after: always; break-after: page; }
+    .cut-page:last-child { page-break-after: auto; break-after: auto; }
+  }
+  @page { size: A4; margin: 8mm; }
 </style>
 <style>
 .update-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 300; background: #0B4E9B; color: #fff; padding: 10px 12px 10px 16px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; max-width: 92%; }
@@ -854,7 +872,9 @@ function isMansardMeshVariant() { return state.cat === 'mansard' && state.varian
 function isGlobalAdmin(user) { return !!user && (user.role === 'superadmin' || user.role === 'superowner'); }
 function isAdmin(user) { return !!user && (isGlobalAdmin(user) || user.role === 'owner'); }
 function isAssembler(user) { return !!user && user.role === 'assembler'; }
-function canSeeAssembly(user) { return !!user && (isGlobalAdmin(user) || user.role === 'assembler'); }
+function canSeeAssembly(user) { return !!user && (isAdmin(user) || isAssembler(user)); }
+function canUseCuttingMap(user) { return !!user && (isAdmin(user) || isAssembler(user)); }
+function canDownloadCuttingPdf(user) { return isGlobalAdmin(user); }
 
 function toast(msg) {
   const el = $('toast');
@@ -1872,7 +1892,7 @@ function validateDimensions() {
     }
   }
   const retail = getRetailPrice();
-  if (c.priceMode === 'pricebook' && retail == null && priceBook.failed[c.pb]) return 'Прайс-книга недоступна — проверьте файлы .';
+  if (c.priceMode === 'pricebook' && retail == null && priceBook.failed[c.pb]) return 'Прайс-книга недоступна — проверьте файлы.';
   if (c.priceMode === 'pricebook' && retail == null && !priceBook.cats[c.pb]) return ''; // loading
   if (c.priceMode === 'pricebook' && retail == null) return 'Для выбранного размера цена не указана.';
   if (c.priceMode === 'formula' && retail == null) return 'Не удалось рассчитать цену.';
@@ -1972,8 +1992,9 @@ function assemblyItemsForUser(user) {
   db.orders.forEach(order => {
     if (user.role === 'owner' && orderOwnerId(order) !== user.id) return;
     (order.items || []).forEach((item, idx) => {
-      if (!item.assemblerId) return;
-      if (user.role === 'assembler' && item.assemblerId !== user.id) return;
+      if (isAssembler(user)) {
+        if (item.assemblerId !== user.id) return;
+      } else if (!isAdmin(user)) return;
       out.push({ order, item, idx });
     });
   });
@@ -2001,6 +2022,7 @@ function assemblyItemHtml(entry) {
       ${own && st === 'pending' ? `<button class="btn small" data-assembly-act="accept" data-order="${esc(order.id)}" data-idx="${idx}">Принять</button>` : ''}
       ${own && st === 'accepted' ? `<button class="btn small" data-assembly-act="done" data-order="${esc(order.id)}" data-idx="${idx}">Собрано</button>` : ''}
       ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;" data-assembly-price="${esc(order.id)}" data-idx="${idx}">Цена сборки: ${fmtMoney(pay)}</button>` : ''}
+      ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" style="width:auto;" data-cut-item="${esc(order.id)}" data-idx="${idx}">Карта раскроя</button>` : ''}
     </div>
   </div>`;
 }
@@ -2079,6 +2101,10 @@ function renderAssembly() {
       console.warn('assembly price:', e);
       toast('Не удалось сохранить цену: ' + (e.message || e));
     }
+  }));
+  document.querySelectorAll('#assembly-list [data-cut-item]').forEach(btn => btn.addEventListener('click', () => {
+    const order = db.orders.find(o => o.id === btn.dataset.cutItem);
+    if (order) openCuttingMapForItem(order, Number(btn.dataset.idx));
   }));
 }
 
@@ -2571,6 +2597,7 @@ function orderCardHtml(o, isOwner) {
       <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
       <button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>
       <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор</button>
+      ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" data-act="cutmap" data-id="${esc(o.id)}">Карта раскроя</button>` : ''}
       ${!sent ? `<button class="btn small secondary" data-act="resend" data-id="${esc(o.id)}">Отправить снова</button>` : ''}
       ${isOwner && SHOW_ORDER_STATUSES ? `<button class="btn small" data-act="next" data-id="${esc(o.id)}">${status === 'new' ? '→ В работу' : (status === 'work' ? '→ Готов' : 'Готово ✓')}</button>` : ''}
     </div>
@@ -2616,6 +2643,10 @@ function renderOrders() {
     const o = db.orders.find(x => x.id === btn.dataset.id);
     if (!o) return;
     openDocForSource(btn.dataset.doc, { items: o.items, client: o.client, total: o.total, date: o.createdAt, number: o.num, userId: o.userId, orderId: o.id });
+  }));
+  document.querySelectorAll('#orders-list [data-act="cutmap"]').forEach(btn => btn.addEventListener('click', () => {
+    const o = db.orders.find(x => x.id === btn.dataset.id);
+    if (o) openCuttingMapForOrder(o);
   }));
   renderAssembly();
 }
@@ -2911,11 +2942,43 @@ async function showCartDoc(kind) {
     kpDocBusy = false;
   }
 }
+async function requestCuttingMap(order, itemIdx) {
+  if (!canUseCuttingMap(currentUser)) return;
+  try {
+    toast('Формирую карту раскроя…');
+    const body = { orderId: order.id };
+    if (itemIdx != null) body.itemIdx = Number(itemIdx);
+    const res = await sbRequest('/functions/v1/cutting-map', { method: 'POST', body });
+    if (!res || !res.html) throw new Error((res && res.error) || 'Карта раскроя недоступна');
+    openDocModal(res.html, res.fileName || ('Карта-раскроя-' + fileStamp(new Date())), '', { kind: 'cutting', number: null, consumed: false });
+  } catch (e) {
+    console.warn('cutting map:', e);
+    toast('Не удалось открыть карту раскроя: ' + (e.message || e));
+  }
+}
+function openCuttingMapForOrder(order) { return requestCuttingMap(order, null); }
+function openCuttingMapForItem(order, idx) { return requestCuttingMap(order, idx); }
+async function refreshOrdersFromCloud() {
+  if (!currentUser || !sbSession) return;
+  try {
+    const rows = await sbRequest('/rest/v1/orders?select=*&order=created_at.desc');
+    if (!Array.isArray(rows)) return;
+    db.orders = rows.map(orderFromRow);
+    saveDb();
+    if (currentUser) renderOrders();
+  } catch (e) { console.warn('refreshOrders:', e); }
+}
 function openDocModal(html, fileName, shareText, meta = {}) {
   $('doc-area').innerHTML = html;
   $('doc-modal').hidden = false;
   $('doc-modal').scrollTop = 0;
   docCurrent = { fileName, shareText, ...meta };
+  const isCut = meta.kind === 'cutting';
+  if ($('doc-print-btn')) $('doc-print-btn').textContent = isCut ? 'Печать' : 'Печать / PDF';
+  if ($('doc-download-btn')) {
+    $('doc-download-btn').textContent = isCut ? 'Скачать PDF' : 'Скачать';
+    $('doc-download-btn').hidden = isCut && !canDownloadCuttingPdf(currentUser);
+  }
 }
 function closeDocModal() {
   $('doc-modal').hidden = true;
@@ -3088,8 +3151,7 @@ async function createUserFromForm() {
 /* ============ Профиль и настройки ============ */
 function refreshHeaderUser() {
   if (!currentUser) return;
-  const parts = [currentUser.name || currentUser.email, currentUser.org || ''].filter(Boolean);
-  $('header-user').textContent = parts.join(' · ') || 'Рабочее приложение';
+  $('header-user').textContent = ROLE_LABELS[currentUser.role] || currentUser.role || 'Рабочее приложение';
 }
 function renderProfile() {
   if (!currentUser) return;
@@ -3406,6 +3468,17 @@ function bindApp() {
     state.height = Number.isFinite(v) ? v : NaN;
     renderPrice();
   });
+  ['width-input', 'height-input'].forEach(id => {
+    const el = $(id);
+    el.addEventListener('focus', () => { if (el.value === '0') el.value = ''; });
+    el.addEventListener('blur', () => {
+      if (el.value.trim() === '') {
+        el.value = '0';
+        if (id === 'width-input') state.width = 0; else state.height = 0;
+        renderPrice();
+      }
+    });
+  });
 
   const clientMap = { 'client-name': 'name', 'client-phone': 'phone', 'client-address': 'address', 'client-comment': 'comment' };
   Object.keys(clientMap).forEach(id => {
@@ -3431,7 +3504,10 @@ function bindApp() {
   });
 
   $('doc-print-btn').addEventListener('click', () => { consumeContractNumber(); window.print(); });
-  $('doc-download-btn').addEventListener('click', downloadDoc);
+  $('doc-download-btn').addEventListener('click', () => {
+    if (docCurrent && docCurrent.kind === 'cutting') { window.print(); return; }
+    downloadDoc();
+  });
   $('doc-close-btn').addEventListener('click', closeDocModal);
 
   $('create-user-btn').addEventListener('click', createUserFromForm);
@@ -3480,8 +3556,13 @@ window.addEventListener('DOMContentLoaded', () => {
     hiddenAt = 0;
     if (currentUser && !authPromptBusy && wasHidden && Date.now() - wasHidden > 500 && hasAppPin(currentUser)) {
       showAppLock(currentUser);
+      return;
     }
+    if (currentUser) refreshOrdersFromCloud();
   });
+  setInterval(() => {
+    if (currentUser && !document.hidden && !authPromptBusy) refreshOrdersFromCloud();
+  }, 15000);
 });
 </script>
 <script>
@@ -3490,10 +3571,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let waitingWorker = null;
   const banner = document.getElementById('update-banner');
   const btn = document.getElementById('update-app-btn');
-  function showUpdate(worker) {
-    waitingWorker = worker;
-    if (banner) banner.hidden = false;
-  }
+  function showUpdate(worker) { waitingWorker = worker; if (banner) banner.hidden = false; }
   if (btn) btn.addEventListener('click', function () {
     if (waitingWorker) waitingWorker.postMessage({ type: 'SKIP_WAITING' });
     else window.location.reload();
@@ -3503,8 +3581,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const reg = await navigator.serviceWorker.register('sw.js');
       if (reg.waiting) showUpdate(reg.waiting);
       reg.addEventListener('updatefound', function () {
-        const nw = reg.installing;
-        if (!nw) return;
+        const nw = reg.installing; if (!nw) return;
         nw.addEventListener('statechange', function () {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate(nw);
         });
@@ -3517,9 +3594,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', function () {
-    if (reloading) return;
-    reloading = true;
-    window.location.reload();
+    if (reloading) return; reloading = true; window.location.reload();
   });
 })();
 </script>
