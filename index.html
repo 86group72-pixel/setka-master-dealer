@@ -253,6 +253,23 @@
     .cut-page:last-child { page-break-after: auto; break-after: auto; }
   }
   @page { size: A4; margin: 8mm; }
+  .notif-btn { margin-left: auto; position: relative; border: 2px solid var(--border); background: #fff; color: var(--blue); border-radius: 999px; padding: 7px 12px; font-weight: 800; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .notif-btn .tab-badge { margin-left: 0; }
+  .notif-panel { position: fixed; right: 12px; top: 70px; width: min(360px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.22); padding: 12px; z-index: 250; }
+  .notif-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-weight: 800; }
+  .notif-head-actions { display: flex; align-items: center; gap: 6px; }
+  .notif-item { border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px; background: #fff; cursor: pointer; }
+  .notif-item.unread { border-color: var(--orange); background: #fff7ee; }
+  .notif-item .notif-title { font-weight: 800; font-size: 13px; margin-bottom: 4px; }
+  .notif-item .notif-msg { font-size: 13px; white-space: pre-wrap; }
+  .notif-item .notif-time { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .notif-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+  @media (prefers-color-scheme: dark) {
+    .notif-btn { background: var(--card); }
+    .notif-panel { background: var(--card); }
+    .notif-item { background: var(--card); }
+    .notif-item.unread { background: #3E3020; }
+  }
 </style>
 <style>
 .update-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 300; background: #0B4E9B; color: #fff; padding: 10px 12px 10px 16px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; max-width: 92%; }
@@ -326,8 +343,13 @@
       <h1 class="app-title"><picture class="app-title-picture"><source media="(prefers-color-scheme: dark)" srcset="logo-wordmark-dark.png"><img class="app-title-wordmark" src="logo-wordmark.png" alt="СеткаМастер"></picture></h1>
       <div class="app-sub" id="header-user">Рабочее приложение</div>
     </div>
+    <button id="notif-btn" class="notif-btn" type="button" hidden>Уведомления <span id="notif-count" class="tab-badge" hidden></span></button>
   </div>
 </header>
+<div id="notif-panel" class="notif-panel" hidden>
+  <div class="notif-head"><b>Уведомления</b><div class="notif-head-actions"><button id="notif-read-all" class="btn small secondary" type="button" style="width:auto;" hidden>Прочитать все</button><button class="delete-btn" id="notif-close" type="button">Закрыть</button></div></div>
+  <div id="notif-list"></div>
+</div>
 
 <nav class="tabs" id="tabs" hidden>
   <button class="active" data-tab="config">Расчёт</button>
@@ -747,6 +769,11 @@ const SUPABASE_KEY = 'sb_publishable_HHDsoyRsrBWeQXOYF7Vj2Q_5ZPK6bmH';
 const SB_SESSION_KEY = 'sm-sb-session';
 let sbSession = null;
 let userStateTimer = null;
+let notifications = [];
+let notifSocket = null;
+let notifReconnectTimer = null;
+let notifHeartbeatTimer = null;
+let notifRef = 0;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
 const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', assembler: 'Сборщик' };
 const SHOW_ORDER_STATUSES = false;
@@ -1309,6 +1336,7 @@ function updateAuthScreen() {
   }, 60);
 }
 function showLoginScreen(prefillEmail) {
+  stopNotificationsRealtime();
   pendingUser = null;
   currentUser = null;
   $('lock').style.display = 'flex';
@@ -2968,6 +2996,157 @@ async function refreshOrdersFromCloud() {
     if (currentUser) renderOrders();
   } catch (e) { console.warn('refreshOrders:', e); }
 }
+
+function updateNotifUi() {
+  const btn = $('notif-btn');
+  const count = $('notif-count');
+  if (!btn || !count) return;
+  btn.hidden = !currentUser;
+  const unread = notifications.filter(n => !n.read).length;
+  count.hidden = !unread;
+  count.textContent = unread ? String(unread) : '';
+}
+function renderNotifList() {
+  const el = $('notif-list');
+  if (!el) return;
+  if (!notifications.length) {
+    el.innerHTML = '<div class="notif-empty">Уведомлений пока нет.</div>';
+  } else {
+    el.innerHTML = notifications.map(n => `<div class="notif-item ${n.read ? '' : 'unread'}" data-notif-id="${esc(n.id)}">
+      <div class="notif-title">${esc(n.title || '')}</div>
+      ${n.message ? `<div class="notif-msg">${esc(n.message)}</div>` : ''}
+      <div class="notif-time">${esc(fmtDateTime(n.createdAt))}</div>
+    </div>`).join('');
+    el.querySelectorAll('[data-notif-id]').forEach(item => item.addEventListener('click', () => markNotificationRead(item.dataset.notifId)));
+  }
+  const allBtn = $('notif-read-all');
+  if (allBtn) allBtn.hidden = !notifications.some(n => !n.read);
+}
+function notificationFromRow(r) {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    orderId: r.order_id,
+    kind: r.kind,
+    title: r.title || '',
+    message: r.message || '',
+    read: !!r.read,
+    createdAt: r.created_at,
+  };
+}
+async function loadNotifications() {
+  if (!currentUser || !sbSession) return;
+  try {
+    const rows = await sbRequest('/rest/v1/notifications?select=*&order=created_at.desc&limit=50');
+    notifications = Array.isArray(rows) ? rows.map(notificationFromRow) : [];
+    updateNotifUi();
+    renderNotifList();
+    const unread = notifications.filter(n => !n.read);
+    if (unread.length) {
+      const latest = unread[0];
+      toast(unread.length > 1 ? ('Новых уведомлений: ' + unread.length) : (latest.title + (latest.message ? ' · ' + latest.message : '')));
+    }
+  } catch (e) { console.warn('loadNotifications:', e); }
+}
+function handleNotificationInsert(record) {
+  if (!currentUser || !record || !record.id) return;
+  if (String(record.user_id) !== currentUser.id) return;
+  const n = notificationFromRow(record);
+  if (notifications.some(x => x.id === n.id)) return;
+  notifications.unshift(n);
+  notifications = notifications.slice(0, 50);
+  updateNotifUi();
+  renderNotifList();
+  toast(n.title + (n.message ? ' · ' + n.message : ''));
+}
+async function markNotificationRead(id) {
+  const n = notifications.find(x => x.id === id);
+  if (!n || n.read) return;
+  n.read = true;
+  updateNotifUi();
+  renderNotifList();
+  try {
+    await sbRequest('/rest/v1/notifications?id=eq.' + encodeURIComponent(id), {
+      method: 'PATCH', body: { read: true }, headers: { Prefer: 'return=minimal' },
+    });
+  } catch (e) { console.warn('notif read:', e); }
+}
+async function markAllNotificationsRead() {
+  const unread = notifications.filter(n => !n.read);
+  if (!unread.length) return;
+  notifications.forEach(n => { n.read = true; });
+  updateNotifUi();
+  renderNotifList();
+  try {
+    await sbRequest('/rest/v1/notifications?read=eq.false', {
+      method: 'PATCH', body: { read: true }, headers: { Prefer: 'return=minimal' },
+    });
+  } catch (e) { console.warn('notif read all:', e); }
+}
+function stopNotificationsRealtime() {
+  if (notifHeartbeatTimer) { clearInterval(notifHeartbeatTimer); notifHeartbeatTimer = null; }
+  if (notifReconnectTimer) { clearTimeout(notifReconnectTimer); notifReconnectTimer = null; }
+  if (notifSocket) {
+    try { notifSocket.onclose = null; notifSocket.close(); } catch (e) {}
+    notifSocket = null;
+  }
+  notifications = [];
+  updateNotifUi();
+  const panel = $('notif-panel'); if (panel) panel.hidden = true;
+}
+function connectNotificationsRealtime() {
+  if (!currentUser || !sbSession || !sbSession.access_token || notifSocket) return;
+  const wsUrl = SUPABASE_URL.replace(/^https:/, 'wss:') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SUPABASE_KEY) + '&vsn=1.0.0';
+  let ws;
+  try { ws = new WebSocket(wsUrl); } catch (e) { console.warn('realtime:', e); return; }
+  notifSocket = ws;
+  const uid = currentUser.id;
+  ws.onopen = () => {
+    if (notifSocket !== ws) return;
+    notifRef += 1;
+    ws.send(JSON.stringify({
+      topic: 'realtime:public:notifications',
+      event: 'phx_join',
+      payload: {
+        config: {
+          broadcast: { ack: false, self: false },
+          presence: { key: '', enabled: false },
+          postgres_changes: [{ event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + uid }],
+        },
+        access_token: sbSession.access_token,
+      },
+      ref: String(notifRef),
+    }));
+    if (notifHeartbeatTimer) clearInterval(notifHeartbeatTimer);
+    notifHeartbeatTimer = setInterval(() => {
+      if (notifSocket === ws && ws.readyState === WebSocket.OPEN) {
+        notifRef += 1;
+        ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(notifRef) }));
+      }
+    }, 25000);
+  };
+  ws.onmessage = ev => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.event === 'postgres_changes' && msg.payload && msg.payload.data && msg.payload.data.type === 'INSERT' && msg.payload.data.record) {
+        handleNotificationInsert(msg.payload.data.record);
+      }
+    } catch (e) {}
+  };
+  ws.onclose = () => {
+    if (notifSocket !== ws) return;
+    if (notifHeartbeatTimer) { clearInterval(notifHeartbeatTimer); notifHeartbeatTimer = null; }
+    notifSocket = null;
+    if (currentUser && sbSession && !notifReconnectTimer) {
+      notifReconnectTimer = setTimeout(() => {
+        notifReconnectTimer = null;
+        if (currentUser && sbSession) connectNotificationsRealtime();
+      }, 5000);
+    }
+  };
+  ws.onerror = () => {};
+}
+
 function openDocModal(html, fileName, shareText, meta = {}) {
   $('doc-area').innerHTML = html;
   $('doc-modal').hidden = false;
@@ -3359,6 +3538,7 @@ async function changePassword() {
   toast('Пароль изменён');
 }
 async function logout() {
+  stopNotificationsRealtime();
   await sbSignOut();
   currentUser = null;
   pendingUser = null;
@@ -3403,6 +3583,8 @@ function enterApp(user) {
   renderProfile(); renderCart(); renderOrders(); updateCartBadge();
   if (restored) toast('Черновик восстановлен');
   switchTab(asm ? 'orders' : 'config');
+  loadNotifications();
+  connectNotificationsRealtime();
 }
 
 /* ============ Привязка событий ============ */
@@ -3516,6 +3698,17 @@ function bindApp() {
   $('save-company-btn').addEventListener('click', saveCompany);
   $('change-password-btn').addEventListener('click', changePassword);
   $('logout-btn').addEventListener('click', logout);
+  const notifBtn = $('notif-btn');
+  if (notifBtn) notifBtn.addEventListener('click', () => {
+    const panel = $('notif-panel');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) renderNotifList();
+  });
+  const notifClose = $('notif-close');
+  if (notifClose) notifClose.addEventListener('click', () => { $('notif-panel').hidden = true; });
+  const notifReadAll = $('notif-read-all');
+  if (notifReadAll) notifReadAll.addEventListener('click', markAllNotificationsRead);
 }
 function syncInputs() {
   $('width-input').value = Number.isFinite(state.width) ? String(state.width) : '0';
@@ -3556,13 +3749,8 @@ window.addEventListener('DOMContentLoaded', () => {
     hiddenAt = 0;
     if (currentUser && !authPromptBusy && wasHidden && Date.now() - wasHidden > 500 && hasAppPin(currentUser)) {
       showAppLock(currentUser);
-      return;
     }
-    if (currentUser) refreshOrdersFromCloud();
   });
-  setInterval(() => {
-    if (currentUser && !document.hidden && !authPromptBusy) refreshOrdersFromCloud();
-  }, 15000);
 });
 </script>
 <script>
