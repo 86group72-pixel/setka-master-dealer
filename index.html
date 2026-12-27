@@ -12,7 +12,6 @@
 <meta name="apple-mobile-web-app-title" content="СеткаМастер">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-
 <style>
   :root {
     --blue: #0B4E9B;
@@ -725,6 +724,11 @@ const state = {
 
 const DB_KEY = 'sm-app-v2';
 const SESSION_KEY = 'sm-session';
+const SUPABASE_URL = 'https://epwqmwzkqvfbjslzqlgx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_HHDsoyRsrBWeQXOYF7Vj2Q_5ZPK6bmH';
+const SB_SESSION_KEY = 'sm-sb-session';
+let sbSession = null;
+let userStateTimer = null;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
 const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', assembler: 'Сборщик' };
 const SHOW_ORDER_STATUSES = false;
@@ -923,6 +927,276 @@ function saveDb() {
   try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
   catch (e) { console.warn('saveDb:', e); toast('Не удалось сохранить данные'); }
 }
+
+/* ============ Supabase: сеть, сессия, загрузка данных ============ */
+function sbAuthErrorText(e) {
+  const m = String((e && e.message) || e || '');
+  if (/invalid login credentials/i.test(m)) return 'Неверный e-mail или пароль.';
+  if (/email not confirmed/i.test(m)) return 'E-mail не подтверждён. Подтвердите адрес или обратитесь к администратору.';
+  if (/user is banned|user_banned/i.test(m)) return 'Аккаунт заблокирован. Обратитесь к администратору.';
+  if (/failed to fetch|networkerror/i.test(m)) return 'Нет соединения с сервером. Проверьте интернет.';
+  if (/password should be/i.test(m)) return 'Пароль слишком короткий — минимум 6 символов.';
+  return m || 'Ошибка сервера';
+}
+
+function applySbSession(data) {
+  sbSession = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+    user: data.user || (sbSession && sbSession.user) || null,
+  };
+  try { localStorage.setItem(SB_SESSION_KEY, JSON.stringify(sbSession)); } catch (e) {}
+}
+
+async function sbAuthPost(path, body) {
+  const resp = await fetch(SUPABASE_URL + path, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  const txt = await resp.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+  if (!resp.ok) {
+    const msg = (data && (data.error_description || data.msg || data.message || data.error)) || ('Ошибка входа: ' + resp.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+
+async function sbSignIn(email, password) {
+  const data = await sbAuthPost('/auth/v1/token?grant_type=password', { email, password });
+  applySbSession(data);
+  return data.user;
+}
+
+async function sbRefreshSession() {
+  if (!sbSession || !sbSession.refresh_token) return false;
+  try {
+    const data = await sbAuthPost('/auth/v1/token?grant_type=refresh_token', { refresh_token: sbSession.refresh_token });
+    applySbSession(data);
+    return true;
+  } catch (e) {
+    console.warn('refresh session:', e);
+    sbSession = null;
+    try { localStorage.removeItem(SB_SESSION_KEY); } catch (e2) {}
+    return false;
+  }
+}
+
+async function sbSignOut() {
+  try {
+    if (sbSession && sbSession.access_token) {
+      await fetch(SUPABASE_URL + '/auth/v1/logout', {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + sbSession.access_token },
+      });
+    }
+  } catch (e) {}
+  sbSession = null;
+  try { localStorage.removeItem(SB_SESSION_KEY); } catch (e) {}
+}
+
+async function sbRequest(path, opts = {}) {
+  const headers = Object.assign({ apikey: SUPABASE_KEY }, opts.headers || {});
+  let body = opts.body;
+  const auth = opts.auth !== false;
+  if (auth && sbSession && sbSession.access_token) headers.Authorization = 'Bearer ' + sbSession.access_token;
+  if (body !== undefined && typeof body !== 'string') {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(body);
+  }
+  const resp = await fetch(SUPABASE_URL + path, { method: opts.method || 'GET', headers, body });
+  if (resp.status === 401 && auth && sbSession && sbSession.refresh_token && !opts._retried) {
+    if (await sbRefreshSession()) {
+      return sbRequest(path, Object.assign({}, opts, { _retried: true }));
+    }
+  }
+  const txt = await resp.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+  if (!resp.ok) {
+    const msg = (data && (data.message || data.error_description || data.error || data.msg || data.details)) || ('Ошибка сервера: ' + resp.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+
+async function sbRpc(fn, args) {
+  return sbRequest('/rest/v1/rpc/' + fn, { method: 'POST', body: args || {} });
+}
+
+async function sbInsert(table, data) {
+  return sbRequest('/rest/v1/' + table, {
+    method: 'POST',
+    body: data,
+    headers: { Prefer: 'return=representation' },
+  });
+}
+
+async function sbUpsert(table, data, onConflict) {
+  const q = onConflict ? ('?on_conflict=' + encodeURIComponent(onConflict)) : '';
+  return sbRequest('/rest/v1/' + table + q, {
+    method: 'POST',
+    body: data,
+    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+  });
+}
+
+function profileFromRow(r) {
+  return {
+    id: r.id,
+    email: r.email || '',
+    name: r.name || '',
+    phone: r.phone || '',
+    org: r.org || '',
+    role: r.role,
+    markup: Number(r.markup) || 0,
+    ownerId: r.owner_id || null,
+    parentId: r.parent_id || null,
+    blocked: !!r.blocked,
+    requisites: r.requisites || {},
+    montage: Number(r.montage) || 0,
+    montageConfigured: !!r.montage_configured,
+    appPinSalt: r.app_pin_salt || undefined,
+    appPinHash: r.app_pin_hash || undefined,
+    biometricCredential: r.biometric_credential || undefined,
+    createdAt: r.created_at,
+  };
+}
+
+function orderFromRow(r) {
+  return {
+    id: r.id,
+    num: r.num,
+    userId: r.user_id,
+    ownerId: r.owner_id || null,
+    userName: r.user_name || '',
+    userEmail: r.user_email || '',
+    userPhone: r.user_phone || '',
+    userOrg: r.user_org || '',
+    userRole: r.user_role || '',
+    client: r.client || {},
+    items: Array.isArray(r.items) ? r.items : [],
+    total: Number(r.total) || 0,
+    status: r.status || 'new',
+    maxSent: !!r.max_sent,
+    contractNumber: r.contract_number || undefined,
+    createdAt: r.created_at,
+  };
+}
+
+async function cloudLoadAll() {
+  const [profiles, orders, settings, states] = await Promise.all([
+    sbRequest('/rest/v1/profiles?select=*'),
+    sbRequest('/rest/v1/orders?select=*&order=created_at.desc'),
+    sbRequest('/rest/v1/app_settings?select=*&id=eq.1'),
+    sbRequest('/rest/v1/user_state?select=*'),
+  ]);
+  const next = emptyDb();
+  next.users = Array.isArray(profiles) ? profiles.map(profileFromRow) : [];
+  next.orders = Array.isArray(orders) ? orders.map(orderFromRow) : [];
+  if (Array.isArray(settings) && settings[0] && settings[0].company) {
+    next.settings.company = Object.assign({}, DEFAULT_COMPANY, settings[0].company);
+  }
+  next.orderSeq = next.orders.reduce((m, o) => Math.max(m, Number(o.num) || 0), 0);
+  const uid = sbSession && sbSession.user && sbSession.user.id;
+  if (uid && Array.isArray(states)) {
+    const st = states.find(x => x.user_id === uid);
+    if (st) {
+      next.carts[uid] = Array.isArray(st.cart) ? st.cart : [];
+      next.cartClients[uid] = st.cart_client || {};
+      if (st.draft) next.drafts[uid] = st.draft;
+    }
+  }
+  db = next;
+  saveDb();
+  return db;
+}
+
+function syncUserStateImmediate() {
+  if (userStateTimer) { clearTimeout(userStateTimer); userStateTimer = null; }
+  if (!currentUser || !sbSession) return Promise.resolve();
+  const uid = currentUser.id;
+  const payload = {
+    user_id: uid,
+    cart: db.carts[uid] || [],
+    cart_client: db.cartClients[uid] || {},
+    draft: db.drafts[uid] || null,
+  };
+  return sbUpsert('user_state', payload, 'user_id').catch(e => console.warn('user_state:', e));
+}
+
+function syncUserState() {
+  if (!currentUser || !sbSession) return;
+  if (userStateTimer) clearTimeout(userStateTimer);
+  userStateTimer = setTimeout(() => {
+    userStateTimer = null;
+    if (!currentUser || !sbSession) return;
+    const uid = currentUser.id;
+    const payload = {
+      user_id: uid,
+      cart: db.carts[uid] || [],
+      cart_client: db.cartClients[uid] || {},
+      draft: db.drafts[uid] || null,
+    };
+    sbUpsert('user_state', payload, 'user_id').catch(e => console.warn('user_state:', e));
+  }, 700);
+}
+
+async function cloudRestoreSession() {
+  try {
+    const raw = localStorage.getItem(SB_SESSION_KEY);
+    if (!raw) return null;
+    sbSession = JSON.parse(raw);
+    if (!sbSession || !sbSession.access_token) return null;
+    if (!sbSession.expires_at || sbSession.expires_at < Date.now() + 30000) {
+      if (!(await sbRefreshSession())) return null;
+    }
+    const authUser = await sbRequest('/auth/v1/user');
+    if (!authUser || !authUser.id) return null;
+    sbSession.user = authUser;
+    try { localStorage.setItem(SB_SESSION_KEY, JSON.stringify(sbSession)); } catch (e) {}
+    await cloudLoadAll();
+    const profile = db.users.find(u => u.id === authUser.id);
+    if (!profile) throw new Error('Профиль не найден');
+    if (profile.blocked) { await sbSignOut(); return { blocked: true }; }
+    return profile;
+  } catch (e) {
+    console.warn('restore session:', e);
+    const cachedUid = sbSession && sbSession.user && sbSession.user.id;
+    const cachedUser = cachedUid && db && Array.isArray(db.users) ? db.users.find(u => u.id === cachedUid) : null;
+    if (cachedUser && !cachedUser.blocked && /failed to fetch|networkerror|load failed/i.test(String(e && e.message || e))) {
+      return cachedUser;
+    }
+    await sbSignOut();
+    return null;
+  }
+}
+
+async function cloudSignIn(email, password) {
+  await sbSignIn(email, password);
+  const authUser = sbSession && sbSession.user;
+  if (!authUser || !authUser.id) throw new Error('Не удалось получить данные пользователя');
+  await cloudLoadAll();
+  const profile = db.users.find(u => u.id === authUser.id);
+  if (!profile) throw new Error('Профиль пользователя не найден в базе');
+  if (profile.blocked) { await sbSignOut(); throw new Error('Аккаунт заблокирован. Обратитесь к администратору.'); }
+  return profile;
+}
+
+async function sbChangePassword(newPassword) {
+  await sbRequest('/auth/v1/user', { method: 'PUT', body: { password: newPassword } });
+}
+
+async function sbAdminAction(action, payload) {
+  return sbRequest('/functions/v1/admin-users', {
+    method: 'POST',
+    body: Object.assign({ action }, payload || {}),
+  });
+}
+
 function makeSalt() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
 function fallbackHash(str) {
   let h = 2166136261;
@@ -945,22 +1219,19 @@ function findUserByEmail(email) {
   return db.users.find(u => String(u.email || '').toLowerCase() === e) || null;
 }
 async function createUser({ email, password, name, role, phone, org, markup, ownerId, parentId }) {
-  const salt = makeSalt();
-  const passHash = await hashPassword(password, salt);
-  const user = {
-    id: 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+  const data = await sbAdminAction('create_user', {
     email: String(email || '').trim(),
-    salt, passHash,
-    role: role || 'measurer',
+    password: String(password || ''),
     name: String(name || '').trim(),
+    role: role || 'measurer',
     phone: String(phone || '').trim(),
     org: String(org || '').trim(),
     markup: Number(markup) || 0,
-    ownerId: ownerId || null,
-    parentId: parentId || null,
-    blocked: false,
-    createdAt: new Date().toISOString(),
-  };
+    ownerId: ownerId || (currentUser ? currentUser.id : null),
+    parentId: parentId || (currentUser ? currentUser.id : null),
+  });
+  if (!data || !data.user) throw new Error('Сервер не вернул пользователя');
+  const user = profileFromRow(data.user);
   db.users.push(user);
   saveDb();
   return user;
@@ -1006,15 +1277,14 @@ function hasAppPin(user) {
   return !!(user && user.appPinSalt && user.appPinHash);
 }
 function updateAuthScreen() {
-  const hasUsers = db.users.length > 0;
-  $('auth-setup').hidden = hasUsers;
-  $('auth-login').hidden = !hasUsers;
+  $('auth-setup').hidden = true;
+  $('auth-login').hidden = false;
   $('app-lock-card').hidden = true;
   showAuthError('login-error', '');
   showAuthError('setup-error', '');
   showAuthError('app-lock-error', '');
   setTimeout(() => {
-    const f = hasUsers ? $('login-email') : $('setup-email');
+    const f = $('login-email');
     if (f && $('lock').style.display !== 'none') f.focus();
   }, 60);
 }
@@ -1073,14 +1343,21 @@ async function handleSetup() {
 async function handleLogin() {
   const email = $('login-email').value.trim();
   const pass = $('login-pass').value;
-  const user = findUserByEmail(email);
-  if (!user) return showAuthError('login-error', 'Аккаунт не найден. Проверьте e-mail.');
-  if (user.blocked) return showAuthError('login-error', 'Аккаунт заблокирован. Обратитесь к администратору.');
-  const h = await hashPassword(pass, user.salt);
-  if (h !== user.passHash) return showAuthError('login-error', 'Неверный пароль.');
-  setSession(user.id);
-  $('login-pass').value = '';
-  enterApp(user);
+  if (!isEmail(email)) return showAuthError('login-error', 'Укажите корректный e-mail.');
+  if (!pass) return showAuthError('login-error', 'Введите пароль.');
+  showAuthError('login-error', '');
+  const btn = $('login-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const user = await cloudSignIn(email, pass);
+    $('login-pass').value = '';
+    if (hasAppPin(user)) showAppLock(user); else enterApp(user);
+  } catch (e) {
+    console.warn('login:', e);
+    showAuthError('login-error', sbAuthErrorText(e));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 function appPinDigits(value) {
@@ -1409,7 +1686,7 @@ function renderMontageCard() {
     collapsed.hidden = false;
   }
 }
-function saveMontage() {
+async function saveMontage() {
   if (!currentUser) return;
   const raw = String($('montage-input').value || '').trim().replace(/\s+/g, '').replace(',', '.');
   const num = raw === '' ? 0 : Number(raw);
@@ -1418,6 +1695,13 @@ function saveMontage() {
     return;
   }
   const value = Math.round(num);
+  try {
+    await sbRpc('update_my_montage', { p_montage: value, p_configured: true });
+  } catch (e) {
+    console.warn('saveMontage:', e);
+    toast('Не удалось сохранить монтаж: ' + (e.message || e));
+    return;
+  }
   currentUser.montage = value;
   currentUser.montageConfigured = true;
   const stored = db && Array.isArray(db.users) ? db.users.find(u => u.id === currentUser.id) : null;
@@ -1605,6 +1889,7 @@ function saveDraft() {
   if (!db.drafts || typeof db.drafts !== 'object') db.drafts = {};
   db.drafts[currentUser.id] = { ...currentDraftSnapshot(), updatedAt: new Date().toISOString() };
   saveDb();
+  syncUserState();
 }
 function restoreDraft() {
   if (!currentUser || !db || !db.drafts) return false;
@@ -1755,30 +2040,45 @@ function renderAssembly() {
     listHtml = `<div class="card" style="padding:12px 14px;"><b>Собрано: ${doneQty} шт · Начислено за сборку: ${fmtMoney(doneSum)}</b></div>` + listHtml;
   }
   el.innerHTML = listHtml;
-  document.querySelectorAll('#assembly-list [data-assembly-act]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#assembly-list [data-assembly-act]').forEach(btn => btn.addEventListener('click', async () => {
     const order = db.orders.find(o => o.id === btn.dataset.order);
     if (!order) return;
-    const item = (order.items || [])[Number(btn.dataset.idx)];
+    const idx = Number(btn.dataset.idx);
+    const item = (order.items || [])[idx];
     if (!item) return;
-    item.assemblyStatus = btn.dataset.assemblyAct === 'accept' ? 'accepted' : 'done';
-    saveDb();
-    renderOrders();
+    const newStatus = btn.dataset.assemblyAct === 'accept' ? 'accepted' : 'done';
+    try {
+      const items = await sbRpc('update_assembly_status', { p_order_id: order.id, p_idx: idx, p_status: newStatus });
+      if (Array.isArray(items)) order.items = items; else item.assemblyStatus = newStatus;
+      saveDb();
+      renderOrders();
+    } catch (e) {
+      console.warn('assembly status:', e);
+      toast('Не удалось сохранить статус: ' + (e.message || e));
+    }
   }));
-  document.querySelectorAll('#assembly-list [data-assembly-price]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#assembly-list [data-assembly-price]').forEach(btn => btn.addEventListener('click', async () => {
     if (!isGlobalAdmin(currentUser)) return;
     const order = db.orders.find(o => o.id === btn.dataset.assemblyPrice);
     if (!order) return;
-    const item = (order.items || [])[Number(btn.dataset.idx)];
+    const idx = Number(btn.dataset.idx);
+    const item = (order.items || [])[idx];
     if (!item) return;
     const cur = Number(item.assemblyPrice) || 0;
     const v = prompt('Цена сборки за 1 шт., ₽:', String(cur));
     if (v == null) return;
     const n = Number(String(v).replace(',', '.').replace(/\s+/g, ''));
     if (!Number.isFinite(n) || n < 0) { toast('Введите корректную цену'); return; }
-    item.assemblyPrice = Math.round(n);
-    saveDb();
-    renderOrders();
-    toast('Цена сборки сохранена');
+    try {
+      const items = await sbRpc('set_assembly_price', { p_order_id: order.id, p_idx: idx, p_price: Math.round(n) });
+      if (Array.isArray(items)) order.items = items; else item.assemblyPrice = Math.round(n);
+      saveDb();
+      renderOrders();
+      toast('Цена сборки сохранена');
+    } catch (e) {
+      console.warn('assembly price:', e);
+      toast('Не удалось сохранить цену: ' + (e.message || e));
+    }
   }));
 }
 
@@ -1910,7 +2210,7 @@ function getCart() {
   if (!Array.isArray(db.carts[currentUser.id])) db.carts[currentUser.id] = [];
   return db.carts[currentUser.id];
 }
-function setCart(cart) { db.carts[currentUser.id] = cart; saveDb(); }
+function setCart(cart) { db.carts[currentUser.id] = cart; saveDb(); syncUserState(); }
 function getCartClient() {
   if (!db.cartClients[currentUser.id]) db.cartClients[currentUser.id] = { name: '', phone: '', address: '', comment: '' };
   const c = db.cartClients[currentUser.id];
@@ -2153,11 +2453,10 @@ async function submitOrder() {
   orderBusy = true;
   $('send-order-btn').disabled = true;
   const cl = getCartClient();
-  db.orderSeq = (Number(db.orderSeq) || 0) + 1;
   const now = new Date();
   const order = {
     id: 'ord-' + now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
-    num: db.orderSeq,
+    num: 0,
     userId: currentUser.id,
     ownerId: userOwnerId(currentUser) || currentUser.id,
     userName: currentUser.name || currentUser.email,
@@ -2172,22 +2471,50 @@ async function submitOrder() {
     createdAt: now.toISOString(),
     maxSent: false,
   };
-  assignAssemblyItems(order);
-  db.orders.push(order);
-  db.carts[currentUser.id] = [];
-  saveDb();
-  updateCartBadge();
-  renderCart();
-  renderOrders();
-  switchTab('orders');
-  toast('Заказ № ' + order.num + ' сформирован');
-  const ok = await sendOrderToMax(order);
-  order.maxSent = ok;
-  saveDb();
-  if (currentUser) renderOrders();
-  toast(ok ? 'Заказ № ' + order.num + ' отправлен' : 'Заказ № ' + order.num + ' сохранён. Отправка не удалась.');
-  orderBusy = false;
-  if (currentUser) $('send-order-btn').disabled = false;
+  try {
+    const rows = await sbInsert('orders', {
+      id: order.id,
+      user_id: order.userId,
+      owner_id: order.ownerId,
+      user_name: order.userName,
+      user_email: order.userEmail,
+      user_phone: order.userPhone,
+      user_org: order.userOrg,
+      user_role: order.userRole,
+      client: order.client,
+      items: order.items,
+      total: order.total,
+      status: order.status,
+      max_sent: false,
+      created_at: order.createdAt,
+    });
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (!row) throw new Error('Заказ не сохранился');
+    order.num = row.num;
+    const assigned = await sbRpc('assign_assembly', { p_order_id: order.id });
+    if (Array.isArray(assigned)) order.items = assigned;
+    db.orders.push(order);
+    db.carts[currentUser.id] = [];
+    saveDb();
+    syncUserState();
+    updateCartBadge();
+    renderCart();
+    renderOrders();
+    switchTab('orders');
+    toast('Заказ № ' + order.num + ' сформирован');
+    const ok = await sendOrderToMax(order);
+    order.maxSent = ok;
+    try { await sbRpc('set_order_sent', { p_order_id: order.id, p_sent: ok }); } catch (e) { console.warn('set_order_sent:', e); }
+    saveDb();
+    if (currentUser) renderOrders();
+    toast(ok ? 'Заказ № ' + order.num + ' отправлен' : 'Заказ № ' + order.num + ' сохранён. Отправка не удалась.');
+  } catch (e) {
+    console.warn('submitOrder:', e);
+    toast('Не удалось сохранить заказ: ' + (e.message || e));
+  } finally {
+    orderBusy = false;
+    if (currentUser) $('send-order-btn').disabled = false;
+  }
 }
 async function resendOrder(id) {
   if (!currentUser || orderBusy) return;
@@ -2197,6 +2524,7 @@ async function resendOrder(id) {
   toast('Отправляю заказ № ' + o.num + '…');
   const ok = await sendOrderToMax(o);
   o.maxSent = ok;
+  try { await sbRpc('set_order_sent', { p_order_id: o.id, p_sent: ok }); } catch (e) { console.warn('set_order_sent:', e); }
   saveDb();
   renderOrders();
   toast(ok ? 'Заказ № ' + o.num + ' отправлен' : 'Не удалось отправить заказ. Попробуйте позже.');
@@ -2268,11 +2596,18 @@ function renderOrders() {
     saveDb();
     renderOrders();
   }));
-  document.querySelectorAll('#orders-list [data-act="del"]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#orders-list [data-act="del"]').forEach(btn => btn.addEventListener('click', async () => {
     const o = db.orders.find(x => x.id === btn.dataset.id);
     if (!o) return;
     if (!canDeleteOrder(o, currentUser)) { toast('Дилер может удалить свой заказ только в течение 1 часа после отправки'); renderOrders(); return; }
     if (!confirm('Удалить заказ?')) return;
+    try {
+      await sbRequest('/rest/v1/orders?id=eq.' + encodeURIComponent(o.id), { method: 'DELETE' });
+    } catch (e) {
+      console.warn('delete order:', e);
+      toast('Не удалось удалить заказ: ' + (e.message || e));
+      return;
+    }
     db.orders = db.orders.filter(x => x.id !== btn.dataset.id);
     saveDb();
     renderOrders();
@@ -2529,16 +2864,19 @@ async function openDocForSource(kind, src) {
     if (src.orderId) {
       const order = db.orders.find(o => o.id === src.orderId);
       if (order) {
-        if (!order.contractNumber) {
-          order.contractNumber = nextContractNumber();
+        try {
+          contractNum = await sbRpc('ensure_contract_number', { p_order_id: order.id });
+          order.contractNumber = contractNum;
           saveDb();
+        } catch (e) {
+          console.warn('contract number:', e);
+          contractNum = order.contractNumber || nextContractNumber();
         }
-        contractNum = order.contractNumber;
       } else {
-        contractNum = nextContractNumber();
+        try { contractNum = await sbRpc('next_contract_number'); } catch (e) { contractNum = nextContractNumber(); }
       }
     } else {
-      contractNum = nextContractNumber();
+      try { contractNum = await sbRpc('next_contract_number'); } catch (e) { contractNum = nextContractNumber(); }
     }
     const csrc = { ...src, number: contractNum };
     let contractVisuals = [];
@@ -2662,31 +3000,49 @@ function renderUsers() {
   document.querySelectorAll('#users-list [data-act="reset"]').forEach(btn => btn.addEventListener('click', async () => {
     const u = db.users.find(x => x.id === btn.dataset.id);
     if (!u) return;
-    const p = prompt('Новый пароль для «' + (u.name || u.email) + '» (не менее 4 символов):');
+    const p = prompt('Новый пароль для «' + (u.name || u.email) + '» (не менее 6 символов):');
     if (p == null) return;
-    if (String(p).length < 4) { alert('Пароль слишком короткий.'); return; }
-    u.salt = makeSalt();
-    u.passHash = await hashPassword(String(p), u.salt);
-    saveDb();
+    if (String(p).length < 6) { alert('Пароль слишком короткий — минимум 6 символов.'); return; }
+    try {
+      await sbAdminAction('reset_password', { userId: u.id, password: String(p) });
+    } catch (e) {
+      console.warn('reset password:', e);
+      alert('Не удалось изменить пароль: ' + (e.message || e));
+      return;
+    }
     alert('Пароль изменён.');
   }));
-  document.querySelectorAll('#users-list [data-act="block"]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#users-list [data-act="block"]').forEach(btn => btn.addEventListener('click', async () => {
     const u = db.users.find(x => x.id === btn.dataset.id);
     if (!u || !isGlobalAdmin(currentUser) || u.id === currentUser.id) return;
     const block = !u.blocked;
     if (!confirm((block ? 'Заблокировать' : 'Разблокировать') + ' пользователя «' + (u.name || u.email) + '»?')) return;
+    try {
+      await sbRpc('admin_set_blocked', { p_user_id: u.id, p_blocked: block });
+    } catch (e) {
+      console.warn('block user:', e);
+      toast('Не удалось изменить статус: ' + (e.message || e));
+      return;
+    }
     u.blocked = block;
     saveDb();
     renderUsers();
     toast(block ? 'Пользователь заблокирован' : 'Пользователь разблокирован');
   }));
-  document.querySelectorAll('#users-list [data-act="del"]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#users-list [data-act="del"]').forEach(btn => btn.addEventListener('click', async () => {
     const u = db.users.find(x => x.id === btn.dataset.id);
     if (!u || u.id === currentUser.id) return;
     if ((u.role === 'superadmin' || u.role === 'superowner') && db.users.filter(x => x.role === u.role).length <= 1) {
       alert('Нельзя удалить единственного пользователя с этой ролью.'); return;
     }
     if (!confirm('Удалить пользователя «' + (u.name || u.email) + '»?')) return;
+    try {
+      await sbAdminAction('delete_user', { userId: u.id });
+    } catch (e) {
+      console.warn('delete user:', e);
+      toast('Не удалось удалить пользователя: ' + (e.message || e));
+      return;
+    }
     db.users = db.users.filter(x => x.id !== u.id);
     delete db.carts[u.id]; delete db.cartClients[u.id];
     saveDb(); renderUsers(); toast('Пользователь удалён');
@@ -2713,12 +3069,17 @@ async function createUserFromForm() {
   if (!isAdmin(currentUser)) return showAuthError('new-user-error', 'Недостаточно прав.');
   if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
   if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
-  if (pass.length < 4) return showAuthError('new-user-error', 'Пароль — не менее 4 символов.');
+  if (pass.length < 6) return showAuthError('new-user-error', 'Пароль — не менее 6 символов.');
   const allowed = isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'assembler'] : ['measurer', 'installer', 'assembler'];
   if (!allowed.includes(role)) return showAuthError('new-user-error', 'Выберите роль.');
   if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
-  const created = await createUser({ email, password: pass, name, role, phone, org, ownerId: currentUser.id, parentId: currentUser.id });
-  if (created.role === 'owner' || created.role === 'superowner' || created.role === 'superadmin') { created.ownerId = created.id; saveDb(); }
+  let created;
+  try {
+    created = await createUser({ email, password: pass, name, role, phone, org, ownerId: currentUser.id, parentId: currentUser.id });
+  } catch (e) {
+    console.warn('create user:', e);
+    return showAuthError('new-user-error', sbAuthErrorText(e));
+  }
   $('new-user-name').value = ''; $('new-user-email').value = ''; $('new-user-pass').value = '';
   $('new-user-phone').value = ''; $('new-user-org').value = '';
   renderUsers(); toast('Пользователь создан');
@@ -2766,24 +3127,42 @@ function renderProfile() {
   $('remove-app-pin-btn').hidden = !pinSet;
   refreshBiometricUI();
 }
-function saveProfile() {
+async function saveProfile() {
   if (!currentUser) return;
-  currentUser.name = $('profile-name').value.trim();
-  currentUser.phone = $('profile-phone').value.trim();
-  currentUser.org = $('profile-org').value.trim();
+  const name = $('profile-name').value.trim();
+  const phone = $('profile-phone').value.trim();
+  const org = $('profile-org').value.trim();
+  try {
+    await sbRpc('update_my_profile', { p_name: name, p_phone: phone, p_org: org });
+  } catch (e) {
+    console.warn('saveProfile:', e);
+    toast('Не удалось сохранить профиль: ' + (e.message || e));
+    return;
+  }
+  currentUser.name = name;
+  currentUser.phone = phone;
+  currentUser.org = org;
   saveDb();
   refreshHeaderUser();
   renderProfile();
   toast('Сохранено');
 }
-function saveMarkup() {
+async function saveMarkup() {
   if (!currentUser || ['measurer','installer','assembler'].includes(currentUser.role)) return;
-  currentUser.markup = Number($('profile-markup').value) || 0;
+  const markup = Number($('profile-markup').value) || 0;
+  try {
+    await sbRpc('update_my_markup', { p_markup: markup });
+  } catch (e) {
+    console.warn('saveMarkup:', e);
+    toast('Не удалось сохранить наценку: ' + (e.message || e));
+    return;
+  }
+  currentUser.markup = markup;
   saveDb();
   renderPrice();
   toast('Наценка сохранена');
 }
-function saveCompany() {
+async function saveCompany() {
   if (!currentUser) return;
   const isDealer = currentUser.role === 'dealer';
   if (!isAdmin(currentUser) && !isDealer) return;
@@ -2798,14 +3177,32 @@ function saveCompany() {
     email: $('company-email').value.trim(),
     bank: $('company-bank').value.trim(),
   };
-  if (isDealer) {
-    currentUser.requisites = c;
-  } else {
-    db.settings.company = c;
+  try {
+    if (isDealer) await sbRpc('update_my_requisites', { p_requisites: c });
+    else await sbRpc('update_company', { p_company: c });
+  } catch (e) {
+    console.warn('saveCompany:', e);
+    toast('Не удалось сохранить реквизиты: ' + (e.message || e));
+    return;
   }
+  if (isDealer) currentUser.requisites = c;
+  else db.settings.company = c;
   saveDb();
   refreshHeaderUser();
   toast(isDealer ? 'Ваши реквизиты сохранены' : 'Реквизиты сохранены');
+}
+
+async function syncMyAppLock() {
+  if (!currentUser || !sbSession) return;
+  try {
+    await sbRpc('update_my_app_lock', {
+      p_pin_salt: currentUser.appPinSalt || null,
+      p_pin_hash: currentUser.appPinHash || null,
+      p_biometric: currentUser.biometricCredential || null,
+    });
+  } catch (e) {
+    console.warn('app_lock:', e);
+  }
 }
 async function saveAppPin() {
   if (!currentUser) return;
@@ -2814,6 +3211,7 @@ async function saveAppPin() {
   currentUser.appPinSalt = makeSalt();
   currentUser.appPinHash = await hashPassword(pin, currentUser.appPinSalt);
   saveDb();
+  await syncMyAppLock();
   $('app-pin-new').value = '';
   renderProfile();
   toast('Код приложения сохранён');
@@ -2826,6 +3224,7 @@ function removeAppPin() {
   delete currentUser.appPinHash;
   delete currentUser.biometricCredential;
   saveDb();
+  syncMyAppLock();
   renderProfile();
   toast('Код приложения удалён');
 }
@@ -2863,6 +3262,7 @@ async function toggleBiometric() {
     if (!confirm('Отключить вход по биометрии на этом устройстве?')) return;
     delete currentUser.biometricCredential;
     saveDb();
+    syncMyAppLock();
     renderProfile();
     toast('Вход по биометрии отключён');
     return;
@@ -2872,6 +3272,7 @@ async function toggleBiometric() {
     const credential = await registerBiometric(currentUser);
     currentUser.biometricCredential = credential;
     saveDb();
+    syncMyAppLock();
     renderProfile();
     toast('Вход по биометрии включён');
   } catch (e) {
@@ -2884,15 +3285,21 @@ async function toggleBiometric() {
 async function changePassword() {
   if (!currentUser) return;
   const p = $('new-password').value;
-  if (p.length < 4) { alert('Пароль должен быть не менее 4 символов.'); return; }
-  currentUser.salt = makeSalt();
-  currentUser.passHash = await hashPassword(p, currentUser.salt);
-  saveDb();
+  if (p.length < 6) { alert('Пароль должен быть не менее 6 символов.'); return; }
+  try {
+    await sbChangePassword(p);
+  } catch (e) {
+    console.warn('changePassword:', e);
+    alert('Не удалось изменить пароль: ' + sbAuthErrorText(e));
+    return;
+  }
   $('new-password').value = '';
   toast('Пароль изменён');
 }
-function logout() {
+async function logout() {
+  await sbSignOut();
   currentUser = null;
+  pendingUser = null;
   clearSession();
   showLoginScreen();
 }
@@ -3008,6 +3415,7 @@ function bindApp() {
       cl[clientMap[id]] = $(id).value;
       db.cartClients[currentUser.id] = cl;
       saveDb();
+      syncUserState();
     });
   });
 
@@ -3057,11 +3465,13 @@ window.addEventListener('DOMContentLoaded', () => {
   loadDb();
   bindApp();
   loadLogoDataUrl();
-  const user = restoreSession();
-  if (user) {
+  if (!localStorage.getItem(SB_SESSION_KEY)) showLoginScreen();
+  cloudRestoreSession().then(user => {
+    if (!user) { showLoginScreen(); return; }
+    if (user.blocked) { showLoginScreen(); showAuthError('login-error', 'Аккаунт заблокирован. Обратитесь к администратору.'); return; }
     if (hasAppPin(user)) showAppLock(user);
     else enterApp(user);
-  } else showLoginScreen();
+  }).catch(e => { console.warn('init:', e); showLoginScreen(); });
 
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
