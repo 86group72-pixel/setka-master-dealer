@@ -382,6 +382,11 @@
       <div class="chip-row" id="direction-chips"></div>
     </div>
 
+    <div class="card" id="threshold-card" hidden>
+      <h3>Нижний порог</h3>
+      <div class="chip-row" id="threshold-chips"></div>
+    </div>
+
     <div class="card" id="handle-card" hidden>
       <h3>Ручка</h3>
       <div class="chip-row" id="handle-chips"></div>
@@ -757,6 +762,7 @@ const state = {
   fabricColor: 'Белый',
   direction: 'left',
   handle: 'both_handles',
+  lowerThreshold: false,
   width: 0,
   height: 0,
   loading: false,
@@ -1787,6 +1793,7 @@ function renderCategoryChips() {
     state.profileColorIdx = 0;
     state.direction = 'left';
     state.handle = HANDLE_OPTIONS[0].value;
+    state.lowerThreshold = false;
     const d = defaultSizes();
     state.width = d[0]; state.height = d[1];
     state.fabricColor = (FABRIC_COLORS_BY_CAT[state.cat] || ['Белый'])[0];
@@ -1799,6 +1806,7 @@ async function initCategory() {
   await loadCurrentPricebook();
   renderVariants();
   renderDirections();
+  renderThreshold();
   renderHandles();
   renderBounds();
   renderSwatches();
@@ -1870,6 +1878,25 @@ function renderDirections() {
     renderPrice();
   }));
 }
+function renderThreshold() {
+  const card = $('threshold-card');
+  if (!card) return;
+  const show = state.cat === 'partition';
+  card.hidden = !show;
+  if (!show) { state.lowerThreshold = false; return; }
+  if (typeof state.lowerThreshold !== 'boolean') state.lowerThreshold = false;
+  const opts = [
+    { v: false, label: 'Без порога' },
+    { v: true, label: 'С нижним порогом' },
+  ];
+  $('threshold-chips').innerHTML = opts.map(o => `<button class="chip ${!!state.lowerThreshold === o.v ? 'active' : ''}" data-threshold="${o.v ? '1' : '0'}">${o.label}</button>`).join('');
+  document.querySelectorAll('#threshold-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    state.lowerThreshold = btn.dataset.threshold === '1';
+    renderThreshold();
+    renderPrice();
+    saveDraft();
+  }));
+}
 function renderHandles() {
   const card = $('handle-card');
   if (!hasHandleChoice()) { card.hidden = true; return; }
@@ -1930,7 +1957,7 @@ function validateDimensions() {
 /* ============ Черновики ============ */
 let draftSaveTimer = null;
 function currentDraftSnapshot() {
-  return { cat: state.cat, variantIdx: state.variantIdx, fabricIdx: state.fabricIdx, profileColorIdx: state.profileColorIdx, fabricColor: state.fabricColor, direction: state.direction, handle: state.handle, width: state.width, height: state.height };
+  return { cat: state.cat, variantIdx: state.variantIdx, fabricIdx: state.fabricIdx, profileColorIdx: state.profileColorIdx, fabricColor: state.fabricColor, direction: state.direction, handle: state.handle, lowerThreshold: !!state.lowerThreshold, width: state.width, height: state.height };
 }
 function saveDraft() {
   if (!currentUser || !db) return;
@@ -1951,6 +1978,7 @@ function restoreDraft() {
   state.fabricColor = d.fabricColor || 'Белый';
   state.direction = d.direction || 'left';
   state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : HANDLE_OPTIONS[0].value;
+  state.lowerThreshold = state.cat === 'partition' && d.lowerThreshold === true;
   state.width = Number.isFinite(Number(d.width)) ? Number(d.width) : 0;
   state.height = Number.isFinite(Number(d.height)) ? Number(d.height) : 0;
   return true;
@@ -2378,6 +2406,7 @@ function makeCartItem() {
   if (dir) parts.push(dir);
   const handleLabel = hasHandleChoice() ? currentHandleLabel() : '';
   if (handleLabel) parts.push('ручка: ' + handleLabel);
+  if (state.cat === 'partition' && state.lowerThreshold) parts.push('нижний порог');
   return {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
@@ -2387,6 +2416,7 @@ function makeCartItem() {
     profileColor: profile.name,
     directionName: dir,
     handleLabel,
+    lowerThreshold: state.cat === 'partition' && !!state.lowerThreshold,
     visual: visualForCurrent(),
     width: state.width,
     height: state.height,
