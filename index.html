@@ -1700,7 +1700,13 @@ function getRetailPrice() {
   }
   const price = getPriceBookPrice(c.pb, w, h, slot);
   if (price == null) return null;
-  return price;
+  let result = price;
+  if (state.lowerThreshold && (c.id === 'mesh' || c.id === 'partition')) {
+    const area = (w / 1000) * (h / 1000);
+    const baseDelta = state.variantIdx === 1 ? 50 : 100;
+    result += Math.round((area <= 1 ? 1 : area) * baseDelta);
+  }
+  return result;
 }
 async function loadCurrentPricebook() {
   const c = currentCat();
@@ -1883,7 +1889,7 @@ function renderDirections() {
 function renderThreshold() {
   const card = $('threshold-card');
   if (!card) return;
-  const show = state.cat === 'partition';
+  const show = state.cat === 'mesh' || state.cat === 'partition';
   card.hidden = !show;
   if (!show) { state.lowerThreshold = false; return; }
   if (typeof state.lowerThreshold !== 'boolean') state.lowerThreshold = false;
@@ -1978,7 +1984,7 @@ function restoreDraft() {
   state.fabricColor = d.fabricColor || 'Белый';
   state.direction = d.direction || 'left';
   state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : HANDLE_OPTIONS[0].value;
-  state.lowerThreshold = state.cat === 'partition' && d.lowerThreshold === true;
+  state.lowerThreshold = (state.cat === 'mesh' || state.cat === 'partition') && d.lowerThreshold === true;
   state.width = Number.isFinite(Number(d.width)) ? Number(d.width) : 0;
   state.height = Number.isFinite(Number(d.height)) ? Number(d.height) : 0;
   return true;
@@ -2406,7 +2412,7 @@ function makeCartItem() {
   if (dir) parts.push(dir);
   const handleLabel = hasHandleChoice() ? currentHandleLabel() : '';
   if (handleLabel) parts.push('ручка: ' + handleLabel);
-  if (state.cat === 'partition' && state.lowerThreshold) parts.push('низкий порог');
+  if ((state.cat === 'mesh' || state.cat === 'partition') && state.lowerThreshold) parts.push('низкий порог');
   return {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
@@ -2416,7 +2422,7 @@ function makeCartItem() {
     profileColor: profile.name,
     directionName: dir,
     handleLabel,
-    lowerThreshold: state.cat === 'partition' && !!state.lowerThreshold,
+    lowerThreshold: (state.cat === 'mesh' || state.cat === 'partition') && !!state.lowerThreshold,
     visual: visualForCurrent(),
     width: state.width,
     height: state.height,
