@@ -1,0 +1,3117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0B4E9B">
+<title>СеткаМастер</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="СеткаМастер">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+
+<style>
+  :root {
+    --blue: #0B4E9B;
+    --blue-deep: #073B73;
+    --orange: #F57C00;
+    --orange-deep: #D96500;
+    --bg: #f4f7fb;
+    --card: #ffffff;
+    --border: #dde4ee;
+    --text: #1a2433;
+    --muted: #6b7a90;
+    --ok: #1a8a4c;
+    --shadow: 0 6px 18px rgba(11,78,155,.12);
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  button { font: inherit; cursor: pointer; border: none; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+  .lock { position: fixed; inset: 0; background: #fff; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; color: var(--text); gap: 16px; padding: 34px 20px; overflow-y: auto; }
+  .lock > img { flex-shrink: 0; }
+  .lock .tagline { font-size: 15px; color: var(--orange); font-weight: 700; margin-top: -10px; text-align: center; flex-shrink: 0; }
+  .lock .field { margin-bottom: 0; text-align: left; width: 100%; }
+  .lock .field input { width: 100%; }
+  .lock .hint { text-align: center; max-width: 320px; }
+  .auth-card { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
+  .auth-title { font-size: 19px; font-weight: 800; color: var(--blue); text-align: center; }
+  .auth-sub { font-size: 13px; color: var(--muted); text-align: center; margin-top: -6px; }
+  .btn { background: var(--orange); color: #fff; border-radius: 16px; padding: 16px 22px; font-size: 17px; font-weight: 800; letter-spacing: .2px; width: 100%; transition: background .15s ease, transform .05s ease; }
+  .btn:active { transform: scale(.97); background: var(--orange-deep); }
+  .btn.secondary { background: #fff; color: var(--blue); border: 2px solid var(--border); }
+  .btn.danger { background: #e5484d; }
+  .btn.small { padding: 11px 16px; font-size: 14px; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+  header.appbar { background: #fff; color: var(--text); padding: 14px 18px 12px; position: sticky; top: 0; z-index: 40; box-shadow: 0 2px 10px rgba(11,78,155,.08); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #0B4E9B 0%, #073B73 100%); border: 2px solid rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 24px; color: #fff; }
+  .brand-mark .o { color: var(--orange); }
+  h1.app-title { font-size: 21px; margin: 0; font-weight: 800; letter-spacing: -.3px; color: var(--blue); }
+  h1.app-title .o { color: var(--orange); }
+  .app-title-picture { display: block; line-height: 0; }
+  .app-title-wordmark { display: block; height: 30px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+  .app-sub { font-size: 12px; color: var(--orange); font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+
+  nav.tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 75px; z-index: 30; overflow-x: auto; }
+  nav.tabs button { flex: 1 0 auto; padding: 13px 10px; background: transparent; color: var(--muted); font-weight: 700; font-size: 12.5px; border-bottom: 3px solid transparent; white-space: nowrap; }
+  nav.tabs button.active { color: var(--blue); border-bottom-color: var(--orange); }
+  .tab-badge { display: inline-block; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--orange); color: #fff; font-size: 10px; font-weight: 800; margin-left: 3px; vertical-align: top; }
+
+  main { flex: 1; padding: 16px; max-width: 720px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  .card { background: var(--card); border-radius: 18px; padding: 16px; box-shadow: var(--shadow); }
+  .card h2 { font-size: 16px; margin: 0 0 12px; color: var(--blue); font-weight: 800; letter-spacing: -.2px; }
+  .card h3 { font-size: 14px; margin: 0 0 8px; color: var(--text); font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; margin: -6px 0 12px; }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 2px solid var(--border); background: #fff; border-radius: 999px; padding: 10px 16px; font-size: 14px; font-weight: 700; color: var(--text); }
+  .chip.active { border-color: var(--blue); background: var(--blue); color: #fff; }
+
+  .card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .variant { border: 2px solid var(--border); background: #fff; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--text); text-align: center; }
+  .variant.active { border-color: var(--orange); background: #fff6eb; color: var(--orange-deep); }
+  .variant h4 { margin: 0; font-size: 14px; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .field label { font-size: 13px; font-weight: 700; color: var(--muted); }
+  .field input[type="number"], .field input[type="text"], .field input[type="tel"], .field input[type="password"], .field input[type="email"], .field select { padding: 13px 14px; border-radius: 12px; border: 2px solid var(--border); font-size: 17px; font-weight: 700; color: var(--text); background: #fff; width: 100%; }
+  .field input[type="range"] { width: 100%; accent-color: var(--orange); height: 28px; }
+  .field-row { display: flex; gap: 10px; }
+  .field-row .field { flex: 1; min-width: 0; }
+  .hint { font-size: 12px; color: var(--muted); }
+
+  .swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+  .swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--border); transition: transform .12s ease; }
+  .swatch.active { transform: scale(1.18); box-shadow: 0 0 0 3px var(--orange); }
+
+  .price-panel { background: linear-gradient(180deg, #0B4E9B 0%, #073B73 100%); color: #fff; border-radius: 18px; padding: 18px; }
+  .price-panel .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 6px 0; opacity: .92; }
+  .price-panel .row .k { color: #cfe0f5; }
+  .price-panel .row .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .price-panel .total { border-top: 2px solid rgba(255,255,255,.22); margin-top: 10px; padding-top: 12px; }
+  .price-panel .total .k { font-size: 15px; font-weight: 800; color: #fff; }
+  .price-panel .total .v { font-size: 26px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+  .price-panel .price-note { margin-top: 10px; font-size: 12px; color: #cfe0f5; text-align: left; }
+
+  .order-card { background: #fff; border-radius: 14px; padding: 13px 14px; border-left: 5px solid var(--blue); box-shadow: var(--shadow); }
+  .order-card.done { border-left-color: var(--ok); }
+  .order-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .order-title { font-size: 16px; font-weight: 800; color: var(--blue); }
+  .order-card .meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .order-client { font-size: 13px; margin-top: 8px; }
+  .order-items { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: #2d3847; }
+  .order-items li { margin-bottom: 4px; }
+  .order-total { font-size: 17px; font-weight: 800; color: var(--blue); margin-top: 8px; }
+  .order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .order-actions .btn { width: auto; flex: 1 1 auto; }
+  .status-chip { font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px; white-space: nowrap; vertical-align: middle; }
+  .status-chip.new { background: #e7f0fb; color: var(--blue); }
+  .status-chip.work { background: #fff3e0; color: #b45309; }
+  .status-chip.done { background: #e6f6ec; color: var(--ok); }
+  .delete-btn { color: #c0392b; background: transparent; font-weight: 700; font-size: 13px; padding: 6px 10px; border: 1.5px solid #f1b7b4; border-radius: 10px; cursor: pointer; white-space: nowrap; }
+
+  .muted { color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 28px 12px; font-size: 15px; background: #fff; border-radius: 14px; }
+  .stat-row { display: flex; gap: 10px; }
+  .stat { flex: 1; background: #fff; border-radius: 14px; padding: 14px; text-align: center; box-shadow: var(--shadow); }
+  .stat .num { font-size: 25px; font-weight: 800; color: var(--blue); font-variant-numeric: tabular-nums; }
+  .stat .label { font-size: 11px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .5px; }
+  .small-label { display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+  .error { color: #b3261e; font-size: 13px; font-weight: 600; background: #fde8e7; border: 1px solid #f1b7b4; border-radius: 12px; padding: 11px 13px; display: none; }
+  .error.show { display: block; }
+  .badge { display: inline-block; background: var(--orange); color: #fff; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 3px 9px; letter-spacing: .3px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn-row .btn { flex: 1 1 140px; width: auto; }
+
+  .cart-item { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
+  .cart-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .cart-item-title { font-size: 15px; font-weight: 800; color: var(--blue); }
+  .cart-item-meta { font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .cart-item-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .qty-control { display: flex; align-items: center; gap: 8px; }
+  .qty-control button { width: 32px; height: 32px; border-radius: 10px; background: #eef3fa; color: var(--blue); font-size: 18px; font-weight: 800; line-height: 1; }
+  .qty-control span { min-width: 22px; text-align: center; font-weight: 800; }
+  .cart-item-price { font-size: 16px; font-weight: 800; color: var(--blue); font-variant-numeric: tabular-nums; }
+
+  .user-card { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .user-card .user-name { font-weight: 800; font-size: 15px; }
+  .user-card .user-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; margin-top: 6px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1a2433; color: #fff; padding: 12px 16px; border-radius: 12px; z-index: 200; max-width: 90%; font-size: 14px; font-weight: 700; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+
+  .doc-modal { position: fixed; inset: 0; background: #e9eef5; z-index: 120; overflow: auto; padding: 12px 0 40px; }
+  .doc-toolbar { display: flex; gap: 8px; max-width: 820px; margin: 0 auto 10px; padding: 0 12px; flex-wrap: wrap; position: sticky; top: 0; background: #e9eef5; z-index: 2; padding-top: 4px; padding-bottom: 8px; }
+  .doc-toolbar .btn { width: auto; flex: 1 1 auto; }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --blue: #6BA3E8;
+      --blue-deep: #4A80C4;
+      --orange: #F57C00;
+      --orange-deep: #D96500;
+      --bg: #1F2A37;
+      --card: #2A3746;
+      --border: #3D4D60;
+      --text: #E7EDF5;
+      --muted: #9BAABC;
+      --ok: #4CC38A;
+      --shadow: 0 6px 18px rgba(0,0,0,.28);
+    }
+    .lock { background: var(--bg); }
+    .btn.secondary { background: var(--card); color: var(--blue); border-color: var(--border); }
+    header.appbar { background: #263343; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+    nav.tabs { background: #263343; }
+    .chip { background: var(--card); }
+    .chip.active { background: #2E6DAE; border-color: var(--blue); color: #fff; }
+    .variant { background: var(--card); }
+    .variant.active { background: #3E3020; border-color: var(--orange); color: #FFB25B; }
+    .field input[type="number"], .field input[type="text"], .field input[type="tel"], .field input[type="password"], .field input[type="email"], .field select { background: #1F2A37; color: var(--text); border-color: var(--border); }
+    .swatch { border-color: var(--card); box-shadow: 0 0 0 2px #56677A; }
+    .swatch.active { box-shadow: 0 0 0 3px var(--orange); }
+    .price-panel { background: linear-gradient(180deg, #27466F 0%, #152B49 100%); }
+    .price-panel .row .k, .price-panel .price-note { color: #C6DBF5; }
+    .order-card, .empty, .stat, .cart-item, .user-card { background: var(--card); }
+    .order-items { color: #CDD7E3; }
+    .status-chip.new { background: #223A55; color: #8CC0F5; }
+    .status-chip.work { background: #4A3419; color: #FFC06A; }
+    .status-chip.done { background: #1F3D2E; color: #7ADFA7; }
+    .delete-btn { color: #FF9088; border-color: #6F3A3A; }
+    .error { color: #FFC2BD; background: #3A2224; border-color: #7A3F43; }
+    .qty-control button { background: #34475C; color: var(--blue); }
+    .toast { background: #0F1822; }
+    .doc-modal, .doc-toolbar { background: var(--bg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media print {
+    body > *:not(#doc-modal) { display: none !important; }
+    #doc-modal { position: static; background: #fff; padding: 0; overflow: visible; }
+    #doc-modal .doc-toolbar { display: none !important; }
+    #doc-modal .doc-area { max-width: none; width: 100%; box-shadow: none; padding: 0; margin: 0; }
+  }
+</style>
+<style id="doc-style">
+  .doc-area { background: #fff; color: #111; max-width: 820px; margin: 0 auto; padding: 32px 36px; box-shadow: 0 8px 30px rgba(0,0,0,.12); font-family: Arial, "Segoe UI", sans-serif; font-size: 13px; line-height: 1.45; }
+  .doc-area * { font-family: Arial, "Segoe UI", sans-serif; }
+  .docdoc { padding: 0; }
+  .doc-head { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #0B4E9B; padding-bottom: 12px; margin-bottom: 18px; }
+  .doc-logo { width: 120px; max-width: 38%; height: auto; border-radius: 8px; }
+  .doc-company { font-size: 12px; color: #333; }
+  .doc-company-name { font-size: 18px; font-weight: 800; color: #0B4E9B; margin-bottom: 2px; }
+  .docdoc h1 { font-size: 22px; margin: 0 0 4px; color: #0B4E9B; }
+  .doc-sub { color: #555; font-size: 13px; margin-bottom: 14px; }
+  .doc-to { font-size: 13px; margin: 0 0 14px; line-height: 1.55; }
+  .doc-p { font-size: 12.5px; margin: 0 0 10px; line-height: 1.55; }
+  .doc-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0 14px; }
+  .doc-table th, .doc-table td { border: 1px solid #b8c2d0; padding: 7px 8px; vertical-align: top; text-align: left; }
+  .doc-table th { background: #eef3fa; font-weight: 700; }
+  .doc-table td.r, .doc-table th.r { text-align: right; white-space: nowrap; }
+  .doc-small { color: #555; font-size: 11px; }
+  .doc-total-row td { font-weight: 800; }
+  .doc-note { font-size: 11.5px; color: #444; margin: 10px 0; }
+  .doc-foot { margin-top: 22px; padding-top: 10px; border-top: 1px solid #ccc; font-size: 12px; }
+  .doc-fine { font-size: 10.5px; color: #666; margin-top: 6px; }
+  .doc-section { margin: 12px 0; }
+  .doc-section h3 { font-size: 14px; margin: 14px 0 4px; }
+  .doc-section p { font-size: 12.5px; margin: 4px 0; }
+  .doc-signs { display: flex; justify-content: space-between; gap: 30px; margin-top: 28px; font-size: 12px; }
+  .doc-sign-col { flex: 1; }
+  .doc-sign-line { border-bottom: 1px solid #111; height: 34px; margin-bottom: 4px; }
+  .kp-visuals { margin: 14px 0 4px; }
+  .kp-visuals-title { font-size: 14px; font-weight: 700; color: #0B4E9B; margin: 0 0 10px; }
+  .kp-visual-item { margin: 0 0 14px; page-break-inside: avoid; break-inside: avoid; }
+  .kp-visual-title { font-size: 12px; font-weight: 700; margin: 0 0 6px; }
+  .kp-visual-row { display: flex; gap: 12px; }
+  .kp-visual-row figure { flex: 1; margin: 0; text-align: center; }
+  .kp-visual-row img { width: 100%; max-width: 280px; height: auto; border: 1px solid #d5dde8; border-radius: 8px; display: block; margin: 0 auto; }
+  .kp-visual-row figcaption { font-size: 10px; color: #555; margin-top: 3px; }
+  @page { size: A4; margin: 12mm; }
+</style>
+<style>
+.update-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 300; background: #0B4E9B; color: #fff; padding: 10px 12px 10px 16px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; max-width: 92%; }
+.update-banner button { border: none; border-radius: 10px; padding: 8px 14px; background: #F57C00; color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; }
+</style>
+<style id="extra-ui">
+  .subtabs { display:flex; gap:8px; margin-top:12px; }
+  .subtabs button { flex:1; background:#eef3fa; color:var(--blue); border-radius:12px; padding:9px 10px; font-weight:800; font-size:13px; }
+  .subtabs button.active { background:var(--blue); color:#fff; }
+  .report-bar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px; font-size:12px; color:var(--muted); }
+  .report-bar input[type=date] { padding:5px 6px; border:1px solid var(--border); border-radius:8px; font-size:12px; color:var(--text); background:#fff; }
+  .link-btn { background:transparent; color:var(--blue); font-size:12px; font-weight:700; padding:2px 4px; text-decoration:underline; }
+  .send-status { font-size:11px; font-weight:800; padding:4px 8px; border-radius:999px; }
+  .send-status.sent { background:#e6f6ec; color:var(--ok); }
+  .send-status.unsent { background:#fde8e7; color:#b3261e; }
+  .assembly-item { background:#fff; border-radius:14px; padding:12px 14px; box-shadow:var(--shadow); border-left:5px solid var(--orange); }
+  .assembly-item.done { border-left-color:var(--ok); }
+  .assembly-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .assembly-actions .btn { width:auto; flex:1 1 auto; }
+  @media (prefers-color-scheme: dark) {
+    .subtabs button { background:#34475C; color:var(--text); }
+    .subtabs button.active { background:var(--blue); color:#fff; }
+    .assembly-item { background:var(--card); }
+    .send-status.sent { background:#1F3D2E; color:#7ADFA7; }
+    .send-status.unsent { background:#3A2224; color:#FFC2BD; }
+    .report-bar input[type=date] { background:#1F2A37; color:var(--text); border-color:var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<div id="lock" class="lock">
+  <img src="logo.jpg" alt="СеткаМастер" style="width:164px; border-radius:18px; box-shadow:0 10px 28px rgba(11,78,155,.18);">
+  <div class="tagline">Рабочее приложение</div>
+
+  <div id="auth-setup" class="auth-card" hidden>
+    <div class="auth-title">Первый запуск</div>
+    <div class="auth-sub">Создайте аккаунт суперадмина</div>
+    <div class="field"><label for="setup-email">E-mail</label><input type="email" id="setup-email" autocomplete="off" placeholder="mail@example.com"></div>
+    <div class="field"><label for="setup-name">Имя</label><input type="text" id="setup-name" autocomplete="off" placeholder="Ваше имя"></div>
+    <div class="field"><label for="setup-pass">Пароль</label><input type="password" id="setup-pass" autocomplete="new-password" placeholder="Не менее 4 символов"></div>
+    <div class="field"><label for="setup-pass2">Повторите пароль</label><input type="password" id="setup-pass2" autocomplete="new-password"></div>
+    <div class="error" id="setup-error"></div>
+    <button class="btn" id="setup-btn">Создать аккаунт</button>
+  </div>
+
+  <div id="auth-login" class="auth-card" hidden>
+    <div class="field"><label for="login-email">E-mail</label><input type="email" id="login-email" autocomplete="username" placeholder="mail@example.com"></div>
+    <div class="field"><label for="login-pass">Пароль</label><input type="password" id="login-pass" autocomplete="current-password" placeholder="Пароль"></div>
+    <div class="error" id="login-error"></div>
+    <button class="btn" id="login-btn">Войти</button>
+    <div class="hint">Аккаунт создаёт администратор в разделе «Пользователи».</div>
+  </div>
+
+  <div id="app-lock-card" class="auth-card" hidden>
+    <div class="auth-title">Вход в приложение</div>
+    <div class="auth-sub" id="app-lock-user"></div>
+    <div class="field"><label for="app-lock-pin">Код приложения (4 цифры)</label><input type="password" id="app-lock-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••"></div>
+    <div class="error" id="app-lock-error"></div>
+    <button class="btn" id="app-lock-submit-btn">Войти</button>
+    <button class="btn secondary" id="app-lock-bio-btn" hidden>Войти по отпечатку / Face ID</button>
+    <button class="btn secondary" id="app-lock-password-btn">Войти по паролю аккаунта</button>
+    <div class="hint">Если забыли код — войдите по паролю аккаунта.</div>
+  </div>
+</div>
+
+<header class="appbar" id="appbar" hidden>
+  <div class="brand">
+    <img src="logo.jpg" alt="СеткаМастер" style="width:46px; height:46px; border-radius:12px; object-fit:cover; background:#fff; border:2px solid var(--border);">
+    <div style="flex: 1; min-width: 0;">
+      <h1 class="app-title"><picture class="app-title-picture"><source media="(prefers-color-scheme: dark)" srcset="logo-wordmark-dark.png"><img class="app-title-wordmark" src="logo-wordmark.png" alt="СеткаМастер"></picture></h1>
+      <div class="app-sub" id="header-user">Рабочее приложение</div>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" hidden>
+  <button class="active" data-tab="config">Расчёт</button>
+  <button data-tab="cart">Корзина <span class="tab-badge" id="cart-badge" hidden></span></button>
+  <button data-tab="orders">Заказы</button>
+  <button data-tab="users" id="tab-users-btn" hidden>Пользователи</button>
+  <button data-tab="profile">Настройки</button>
+</nav>
+
+<main id="main" hidden>
+  <section id="tab-config" class="tab-pane">
+    <div class="card">
+      <h2>Ассортимент</h2>
+      <div class="chip-row" id="category-chips"></div>
+    </div>
+
+    <div class="card" id="variant-card">
+      <h3 id="variant-title">Вариант</h3>
+      <div class="card-grid" id="variant-grid"></div>
+    </div>
+
+    <div class="card" id="material-card" hidden>
+      <h3 id="material-title">Тип полотна</h3>
+      <div class="chip-row" id="material-chips"></div>
+      <div class="hint" id="material-name" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="card" id="direction-card" hidden>
+      <h3>Открывание</h3>
+      <div class="chip-row" id="direction-chips"></div>
+    </div>
+
+    <div class="card" id="handle-card" hidden>
+      <h3>Ручка</h3>
+      <div class="chip-row" id="handle-chips"></div>
+      <div class="hint" id="handle-hint" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="card">
+      <h3>Размеры</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="width-input">Ширина (мм)</label>
+          <input type="number" id="width-input" inputmode="numeric" value="0">
+          <div class="hint" id="width-hint"></div>
+        </div>
+        <div class="field">
+          <label for="height-input">Высота (мм)</label>
+          <input type="number" id="height-input" inputmode="numeric" value="0">
+          <div class="hint" id="height-hint"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Профиль</h3>
+      <div class="swatches" id="profile-swatches"></div>
+      <div class="hint" id="profile-name" style="margin-top: 8px;"></div>
+    </div>
+    <div class="card" id="fabric-card">
+      <h3>Цвет ткани</h3>
+      <div class="swatches" id="fabric-swatches"></div>
+      <div class="hint" id="fabric-name" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="card" id="montage-card" hidden>
+      <h3>Монтаж</h3>
+      <div class="field">
+        <label for="montage-input">Сумма монтажа, ₽</label>
+        <input type="number" id="montage-input" inputmode="numeric" min="0" step="50" placeholder="Введите сумму">
+        <div class="hint">Добавляется к цене каждого изделия и не показывается отдельной строкой в КП и договоре.</div>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn" id="montage-save-btn" type="button">Готово</button>
+      </div>
+    </div>
+    <div id="montage-collapsed" hidden style="margin-top:10px; text-align:right;">
+      <button class="btn secondary small" id="montage-edit-btn" type="button">Монтаж · изменить</button>
+    </div>
+
+    <div class="price-panel">
+      <div id="price-simple">
+        <div class="row total" style="border-top: none; margin-top: 0; padding-top: 0;"><span class="k" style="font-size: 15px;">Цена</span><span class="v" id="p-simple" style="font-size: 26px;">—</span></div>
+      </div>
+      <div class="price-note" id="price-note" hidden></div>
+    </div>
+
+    <div class="error" id="error-box"></div>
+
+    <button class="btn" id="add-cart-btn">Добавить в корзину</button>
+  </section>
+
+  <section id="tab-cart" class="tab-pane" hidden>
+    <div class="card">
+      <h2>Корзина</h2>
+      <div class="stat-row">
+        <div class="stat"><div class="num" id="cart-count">0</div><div class="label">изделий</div></div>
+        <div class="stat"><div class="num" id="cart-total">0 ₽</div><div class="label">итого</div></div>
+      </div>
+    </div>
+
+    <div id="cart-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+    <div class="card">
+      <h2>Клиент</h2>
+      <div class="field"><label for="client-name">ФИО</label><input type="text" id="client-name" autocomplete="off"></div>
+      <div class="field"><label for="client-phone">Телефон</label><input type="tel" id="client-phone" autocomplete="off"></div>
+      <div class="field"><label for="client-address">Адрес / объект</label><input type="text" id="client-address" autocomplete="off"></div>
+      <div class="field" style="margin-bottom:0;"><label for="client-comment">Комментарий</label><input type="text" id="client-comment" autocomplete="off"></div>
+    </div>
+
+    <div class="card">
+      <div class="btn-row">
+        <button class="btn secondary" id="make-kp-btn">Сформировать КП</button>
+        <button class="btn secondary" id="make-contract-btn">Сформировать договор</button>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn" id="send-order-btn">Отправить заказ</button>
+      </div>
+      <div class="hint" id="cart-hint" style="margin-top:8px;">Цены указаны с монтажом и установкой. «Сформировать КП» и «Сформировать договор» откроют печатную форму. «Отправить заказ» отправит заказ владельцу.</div>
+      <button class="btn danger small" id="clear-cart-btn" style="margin-top:12px;">Очистить корзину</button>
+    </div>
+  </section>
+
+  <section id="tab-orders" class="tab-pane" hidden>
+    <div class="card">
+      <h2>Заказы</h2>
+      <div class="stat-row">
+        <div class="stat"><div class="num" id="stat-count">0</div><div class="label">всего</div></div>
+        <div class="stat"><div class="num" id="stat-sum">0 ₽</div><div class="label">сумма</div></div>
+      </div>
+      <div class="subtabs" id="orders-subtabs">
+        <button type="button" data-orders-tab="orders" class="active">Заказы</button>
+        <button type="button" data-orders-tab="assembly" id="orders-assembly-tab" hidden>Сборка <span class="tab-badge" id="assembly-badge" hidden></span></button>
+      </div>
+      <div class="report-bar" id="orders-report-bar">
+        <span>Отчёт:</span>
+        <input type="date" id="report-from" aria-label="С даты">
+        <span>—</span>
+        <input type="date" id="report-to" aria-label="По дату">
+        <button type="button" class="link-btn" id="orders-report-print">Печать</button>
+        <button type="button" class="link-btn" id="orders-report-csv">CSV</button>
+      </div>
+    </div>
+    <div id="orders-panel">
+      <div id="orders-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+    <div id="assembly-panel" hidden>
+      <div id="assembly-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </section>
+
+  <section id="tab-users" class="tab-pane" hidden>
+    <div class="card">
+      <h2>Новый пользователь</h2>
+      <div class="field"><label for="new-user-name">ФИО</label><input type="text" id="new-user-name" autocomplete="off"></div>
+      <div class="field"><label for="new-user-email">E-mail</label><input type="email" id="new-user-email" autocomplete="off"></div>
+      <div class="field"><label for="new-user-pass">Пароль</label><input type="text" id="new-user-pass" autocomplete="off" placeholder="Не менее 4 символов"></div>
+      <div class="field"><label for="new-user-role">Роль</label>
+        <select id="new-user-role">
+          <option value="superadmin">Суперадмин</option>
+          <option value="superowner">Владелец</option>
+          <option value="owner" selected>Партнёр</option>
+          <option value="dealer">Дилер</option>
+          <option value="measurer">Замерщик</option>
+          <option value="installer">Монтажник</option>
+          <option value="assembler">Сборщик</option>
+        </select>
+      </div>
+      <div class="field"><label for="new-user-phone">Телефон (необязательно)</label><input type="tel" id="new-user-phone" autocomplete="off"></div>
+      <div class="field"><label for="new-user-org">Организация (необязательно)</label><input type="text" id="new-user-org" autocomplete="off"></div>
+      <div class="error" id="new-user-error"></div>
+      <button class="btn small" id="create-user-btn">Создать пользователя</button>
+    </div>
+    <div id="users-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </section>
+
+  <section id="tab-profile" class="tab-pane" hidden>
+    <div class="card">
+      <h2>Профиль</h2>
+      <div class="hint" id="profile-email-line" style="margin-bottom:10px;"></div>
+      <div class="field"><label for="profile-name">ФИО</label><input type="text" id="profile-name" autocomplete="off"></div>
+      <div class="field"><label for="profile-phone">Телефон</label><input type="tel" id="profile-phone" autocomplete="off"></div>
+      <div class="field"><label for="profile-org">Организация</label><input type="text" id="profile-org" autocomplete="off"></div>
+      <button class="btn small" id="save-profile-btn">Сохранить</button>
+    </div>
+
+    <div class="card" id="markup-card" hidden>
+      <h2>Цены</h2>
+      <div class="field"><label for="profile-markup">Наценка, %</label><input type="number" id="profile-markup" inputmode="decimal" step="0.5" min="0" max="200"></div>
+      <div class="hint">База для всех — чистая розница. Наценка прибавляется к рознице.</div>
+      <button class="btn small" id="save-markup-btn" style="margin-top:10px;">Сохранить</button>
+    </div>
+
+    <div class="card" id="owner-company-card" hidden>
+      <h2>Реквизиты исполнителя</h2>
+      <div class="hint" id="company-card-hint" style="margin-bottom:10px;">Используются в договоре и КП.</div>
+      <div class="field"><label for="company-name">Название</label><input type="text" id="company-name" autocomplete="off" placeholder="СеткаМастер"></div>
+      <div class="field"><label for="company-legal">ИП / ООО, ФИО</label><input type="text" id="company-legal" autocomplete="off"></div>
+      <div class="field"><label for="company-inn">ИНН</label><input type="text" id="company-inn" autocomplete="off"></div>
+      <div class="field"><label for="company-ogrn">ОГРН / ОГРНИП</label><input type="text" id="company-ogrn" autocomplete="off"></div>
+      <div class="field"><label for="company-address">Адрес</label><input type="text" id="company-address" autocomplete="off"></div>
+      <div class="field" id="company-city-field" hidden><label for="company-city">Город</label><input type="text" id="company-city" autocomplete="off" placeholder="Город"></div>
+      <div class="field"><label for="company-phone">Телефон</label><input type="tel" id="company-phone" autocomplete="off"></div>
+      <div class="field"><label for="company-email">E-mail</label><input type="email" id="company-email" autocomplete="off"></div>
+      <div class="field"><label for="company-bank">Банковские реквизиты</label><input type="text" id="company-bank" autocomplete="off"></div>
+      <button class="btn small" id="save-company-btn">Сохранить реквизиты</button>
+    </div>
+
+    <div class="card">
+      <h2>Безопасность</h2>
+      <div class="field"><label for="new-password">Новый пароль аккаунта</label><input type="password" id="new-password" autocomplete="new-password"></div>
+      <button class="btn small secondary" id="change-password-btn">Изменить пароль аккаунта</button>
+      <hr style="border: none; border-top: 1px solid var(--border); margin: 16px 0;">
+      <h3 style="margin:0 0 8px;font-size:15px;">Код приложения</h3>
+      <div class="hint" style="margin-bottom:10px;">Отдельный 4-значный код для входа в приложение. Он не заменяет пароль аккаунта.</div>
+      <div class="field"><label for="app-pin-new">Новый код приложения (4 цифры)</label><input type="password" id="app-pin-new" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••"></div>
+      <div class="btn-row">
+        <button class="btn small secondary" id="save-app-pin-btn">Сохранить код</button>
+        <button class="btn small danger" id="remove-app-pin-btn" hidden>Удалить код</button>
+      </div>
+      <div class="hint" id="app-lock-status" style="margin-top:8px;"></div>
+      <hr style="border: none; border-top: 1px solid var(--border); margin: 16px 0;">
+      <h3 style="margin:0 0 8px;font-size:15px;">Биометрия</h3>
+      <div class="hint" id="biometric-status" style="margin-bottom:10px;"></div>
+      <button class="btn small secondary" id="biometric-btn">Включить вход по биометрии</button>
+      <hr style="border: none; border-top: 1px solid var(--border); margin: 16px 0;">
+      <button class="btn danger small" id="logout-btn">Выйти</button>
+    </div>
+  </section>
+</main>
+
+<div id="doc-modal" class="doc-modal" hidden>
+  <div class="doc-toolbar">
+    <button class="btn small" id="doc-print-btn">Печать / PDF</button>
+    <button class="btn small secondary" id="doc-download-btn">Скачать</button>
+    <button class="btn small secondary" id="doc-close-btn">Закрыть</button>
+  </div>
+  <div id="doc-area" class="doc-area"></div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<div id="update-banner" class="update-banner" hidden>
+  <span>Доступна новая версия</span>
+  <button id="update-app-btn" type="button">Обновить</button>
+</div>
+
+<script>
+'use strict';
+
+/* ============ Данные категорий ============ */
+const CATS = [
+  {
+    id: 'mosquito', name: 'Рамочная сетка', title: 'Сетка', priceMode: 'formula',
+    bounds: { wMin: 100, wMax: 2500, hMin: 100, hMax: 2800 },
+    fabrics: [
+      { name: 'Стандарт', surcharge: 0 },
+      { name: 'Антимошка', surcharge: 500 },
+      { name: 'Антимошка Премиум', surcharge: 1000 },
+      { name: 'Антипыль', surcharge: 2000 },
+    ],
+    profileColors: [
+      { name: 'Белый', extra: 0, swatch: '#f1f1f1' },
+      { name: 'Коричневый', extra: 100, swatch: '#5a3d2b' },
+      { name: 'Антрацит', extra: 300, swatch: '#3b4147' },
+    ],
+    variantLabel: 'Версия',
+    variants: [{ name: 'Рамочная' }],
+  },
+  {
+    id: 'mesh', name: 'Сетка плиссе', title: 'Сетка плиссе', priceMode: 'pricebook',
+    pb: 'setka',
+    bounds: { wMin: 250, wMax: 6000, hMin: 250, hMax: 3500 },
+    profileColors: [
+      { name: 'Белый', extra: 0, swatch: '#f1f1f1' },
+      { name: 'Коричневый', extra: 100, swatch: '#5a3d2b' },
+      { name: 'Антрацит', extra: 300, swatch: '#3b4147' },
+      { name: 'Чёрный', extra: 0, swatch: '#1d1c1c' },
+    ],
+    fabrics: [
+      { name: 'Стандарт', slot: 0 },
+      { name: 'Евро', slot: 2 },
+      { name: 'Антипыль', slot: 2 },
+    ],
+    variantLabel: 'Количество створок',
+    variants: [
+      { name: 'Одностворчатая', slotOffset: 0, wMax: 2700, hMax: 3000, maxArea: 7, rangeText: 'Ширина: 250–2700 мм · Высота: 250–3000 мм · до 7 м²' },
+      { name: 'Двухстворчатая', slotOffset: 1, wMax: 6000, rangeText: 'Ширина: 250–6000 мм' },
+    ],
+  },
+  {
+    id: 'curtain', name: 'Жалюзи плиссе', title: 'Жалюзи плиссе', priceMode: 'pricebook',
+    pb: 'jaluzi',
+    bounds: { wMin: 200, wMax: 1800, hMin: 200, hMax: 2500 },
+    profileColors: [
+      { name: 'Белый', extra: 0, swatch: '#f1f1f1' },
+      { name: 'Антрацит', extra: 300, swatch: '#3b4147' },
+      { name: 'Бежевый', extra: 0, swatch: '#d8c1a0' },
+      { name: 'Светло-серый', extra: 0, swatch: '#cfd3d6' },
+    ],
+    fabricColors: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'],
+    variantLabel: 'Тип полотна',
+    variants: [
+      { name: 'Полупрозрачный 50%', slot: 0, wMax: 1800, hMax: 1800, rangeText: '50%: до 1800 × 1800 мм' },
+      { name: 'Блэкаут', slot: 1, wMax: 1200, hMax: 2500, rangeText: 'Блэкаут: до 1200 × 2500 мм' },
+    ],
+  },
+  {
+    id: 'partition', name: 'Перегородка плиссе', title: 'Перегородка плиссе', priceMode: 'pricebook',
+    pb: 'peregorodka',
+    bounds: { wMin: 250, wMax: 2700, hMin: 250, hMax: 3000 },
+    profileColors: [
+      { name: 'Белый', extra: 0, swatch: '#f1f1f1' },
+      { name: 'Коричневый', extra: 100, swatch: '#5a3d2b' },
+      { name: 'Антрацит', extra: 300, swatch: '#3b4147' },
+      { name: 'Чёрный', extra: 0, swatch: '#1d1c1c' },
+    ],
+    fabricColors: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'],
+    variantLabel: 'Количество створок',
+    variants: [
+      { name: 'Одностворчатая', slot: 0, wMax: 2700, maxArea: 7, rangeText: 'Ширина: 250–2700 мм, до 7 м²' },
+      { name: 'Двухстворчатая', slot: 1, wMin: 200, hMin: 200, wMax: 6000, rangeText: 'Ширина: 200–6000 мм' },
+    ],
+  },
+  {
+    id: 'mansard', name: 'Мансарда', title: 'Мансарда', priceMode: 'pricebook',
+    pb: 'mansarda',
+    bounds: { wMin: 100, wMax: 1200, hMin: 100, hMax: 2600 },
+    profileColors: [
+      { name: 'Белый', extra: 0, swatch: '#f1f1f1' },
+      { name: 'Коричневый', extra: 100, swatch: '#5a3d2b' },
+      { name: 'Антрацит', extra: 300, swatch: '#3b4147' },
+      { name: 'Чёрный', extra: 0, swatch: '#1d1c1c' },
+    ],
+    fabricColors: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'],
+    variantLabel: 'Вариант',
+    variants: [
+      { name: 'Жалюзи плиссе', slot: 0 },
+      { name: 'Москитная сетка', slot: 1 },
+      { name: 'Жалюзи + сетка (2 в 1)', slot: 2 },
+    ],
+  },
+];
+
+const MOSQUITO_TIERS = [[0.35, 800], [0.5, 1000], [0.6, 1300], [1.0, 1500], [1.5, 1700], [1.7, 2000], [1.9, 2200], [2.1, 2400]];
+const FABRIC_COLORS_BY_CAT = { curtain: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'], partition: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'], mansard: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'] };
+const FABRIC_SWATCH = { 'Белый': '#f1f1f1', 'Песочный': '#e8d8b8', 'Светло-серый': '#cfd3d6', 'Тёмно-серый': '#6c757d', 'Синий': '#4a6c8c' };
+const PRICEBOOK_FILES = {
+  setka: { w0: 250, h0: 250, step: 5, nw: 1151, nh: 651, variants: 6, url: 'setka-ba5e8a12.bin' },
+  jaluzi: { w0: 200, h0: 200, step: 5, nw: 321, nh: 461, variants: 3, url: 'jaluzi-5313f30a.bin' },
+  peregorodka: { w0: 200, h0: 200, step: 5, nw: 1161, nh: 561, variants: 3, url: 'peregorodka-394a005d.bin' },
+  mansarda: { w0: 100, h0: 100, step: 5, nw: 221, nh: 501, variants: 3, url: 'mansarda-54e1cb3a.bin' },
+};
+
+/* ============ Направления открывания ============ */
+const DIRECTION_SETS = {
+  single4: [
+    { value: 'left', label: '← Влево' },
+    { value: 'right', label: '→ Вправо' },
+    { value: 'up', label: '↑ Вверх' },
+    { value: 'down', label: '↓ Вниз' },
+  ],
+  center: [{ value: 'center', label: '↔ От центра' }],
+  curtainUp: [{ value: 'up', label: '↕ Вверх и вниз' }],
+  mansard: [
+    { value: 'mansarda', label: '↥ Снизу-вверх' },
+    { value: 'up', label: '↓ Сверху вниз' },
+  ],
+};
+
+function getDirectionsForCurrent() {
+  const c = currentCat();
+  if (c.id === 'mosquito') return [];
+  if (c.id === 'mesh' || c.id === 'partition') {
+    return state.variantIdx === 1 ? DIRECTION_SETS.center : DIRECTION_SETS.single4;
+  }
+  if (c.id === 'curtain') return DIRECTION_SETS.curtainUp;
+  if (c.id === 'mansard') return DIRECTION_SETS.mansard;
+  return [];
+}
+function currentDirectionLabel() {
+  const opts = getDirectionsForCurrent();
+  const o = opts.find(x => x.value === state.direction);
+  return o ? o.label : '';
+}
+const HANDLE_OPTIONS = [
+  { value: 'both_handles', label: 'Ручки с двух сторон' },
+  { value: 'both_recesses', label: 'Выемки с двух сторон' },
+  { value: 'front_handle', label: 'Ручка спереди, выемка сзади' },
+];
+function hasHandleChoice() {
+  return state.cat === 'mesh' || state.cat === 'partition' || state.cat === 'mansard';
+}
+function currentHandleLabel() {
+  const o = HANDLE_OPTIONS.find(x => x.value === state.handle);
+  return o ? o.label : '';
+}
+
+/* ============ Состояние ============ */
+const state = {
+  cat: 'mosquito',
+  variantIdx: 0,
+  fabricIdx: 0,
+  profileColorIdx: 0,
+  fabricColor: 'Белый',
+  direction: 'left',
+  handle: 'both_handles',
+  width: 0,
+  height: 0,
+  loading: false,
+};
+
+const DB_KEY = 'sm-app-v2';
+const SESSION_KEY = 'sm-session';
+const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
+const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', assembler: 'Сборщик' };
+const SHOW_ORDER_STATUSES = false;
+const ORDER_DELETE_WINDOW_MS = 60 * 60 * 1000;
+const DEFAULT_COMPANY = {
+  name: '«СеткаМастер»',
+  legal: 'Муртазалиев А. А. (интернет-магазин «СеткаМастер»)',
+  inn: '',
+  ogrn: '',
+  address: 'г. Тюмень, ул. 50 лет ВЛКСМ, 86а',
+  phone: '+7 (922) 222-65-09',
+  email: '',
+  bank: '',
+};
+
+let db = null;
+let currentUser = null;
+let pendingUser = null;
+let authPromptBusy = false;
+let lockBiometricAutoTimer = null;
+let logoDataUrl = 'logo.jpg';
+let appBound = false;
+let docCurrent = null;
+let orderBusy = false;
+let montageEditing = false;
+let ordersTab = 'orders';
+const MONTAGE_CATS = ['mesh', 'curtain', 'partition', 'mansard'];
+
+/* ============ Утилиты ============ */
+const $ = id => document.getElementById(id);
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+function fmtMoney(n) { return n == null ? '—' : Math.round(n).toLocaleString('ru-RU') + ' ₽'; }
+function fmtRub(n) { return n == null ? '—' : Math.round(n).toLocaleString('ru-RU'); }
+function fmtDateTime(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  return d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function fmtDate(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  return d.toLocaleDateString('ru-RU');
+}
+function fileStamp(d) {
+  const x = d ? new Date(d) : new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}_${p(x.getHours())}-${p(x.getMinutes())}`;
+}
+const NUM_ONES_M = ['', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
+const NUM_ONES_F = ['', 'одна', 'две', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
+const NUM_TEENS = ['десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+const NUM_TENS = ['', '', 'двадцать', 'тридцать', 'сорок', 'пятьдесят', 'шестьдесят', 'семьдесят', 'восемьдесят', 'девяносто'];
+const NUM_HUNDREDS = ['', 'сто', 'двести', 'триста', 'четыреста', 'пятьсот', 'шестьсот', 'семьсот', 'восемьсот', 'девятьсот'];
+function pluralRu(n, forms) {
+  const n10 = n % 10, n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return forms[0];
+  if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return forms[1];
+  return forms[2];
+}
+function triadToWordsRu(num, feminine) {
+  const out = [];
+  const h = Math.floor(num / 100);
+  const rem = num % 100;
+  if (h) out.push(NUM_HUNDREDS[h]);
+  if (rem >= 10 && rem <= 19) out.push(NUM_TEENS[rem - 10]);
+  else {
+    const t = Math.floor(rem / 10);
+    const o = rem % 10;
+    if (t) out.push(NUM_TENS[t]);
+    if (o) out.push((feminine ? NUM_ONES_F : NUM_ONES_M)[o]);
+  }
+  return out.join(' ');
+}
+function numberToWordsRu(num) {
+  let n = Math.floor(Math.abs(Number(num) || 0));
+  if (n === 0) return 'ноль';
+  const groups = [
+    { forms: null, feminine: false },
+    { forms: ['тысяча', 'тысячи', 'тысяч'], feminine: true },
+    { forms: ['миллион', 'миллиона', 'миллионов'], feminine: false },
+    { forms: ['миллиард', 'миллиарда', 'миллиардов'], feminine: false },
+  ];
+  const parts = [];
+  let gi = 0;
+  while (n > 0 && gi < groups.length) {
+    const group = n % 1000;
+    if (group > 0) {
+      let part = triadToWordsRu(group, groups[gi].feminine);
+      if (groups[gi].forms) part += ' ' + pluralRu(group, groups[gi].forms);
+      parts.unshift(part.trim());
+    }
+    n = Math.floor(n / 1000);
+    gi++;
+  }
+  return parts.join(' ').trim();
+}
+function amountInWords(amount) {
+  const rub = Math.round(Number(amount) || 0);
+  const words = numberToWordsRu(rub);
+  const capitalized = words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Ноль';
+  return `${capitalized} ${pluralRu(rub, ['рубль', 'рубля', 'рублей'])} 00 копеек`;
+}
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+function defaultSizes() {
+  return [0, 0];
+}
+function currentCat() { return CATS.find(c => c.id === state.cat); }
+function currentVariant() { return currentCat().variants[state.variantIdx]; }
+function getBounds() {
+  const c = currentCat();
+  const v = currentVariant();
+  return {
+    wMin: v.wMin !== undefined ? v.wMin : c.bounds.wMin,
+    wMax: v.wMax !== undefined ? v.wMax : c.bounds.wMax,
+    hMin: v.hMin !== undefined ? v.hMin : c.bounds.hMin,
+    hMax: v.hMax !== undefined ? v.hMax : c.bounds.hMax,
+  };
+}
+function hasFabricColor() { return !!FABRIC_COLORS_BY_CAT[state.cat]; }
+function hasMaterialChips() { return state.cat === 'mosquito' || state.cat === 'mesh'; }
+function hasVariantChoice() { return currentCat().variants.length > 1; }
+function isMansardMeshVariant() { return state.cat === 'mansard' && state.variantIdx === 1; }
+function isGlobalAdmin(user) { return !!user && (user.role === 'superadmin' || user.role === 'superowner'); }
+function isAdmin(user) { return !!user && (isGlobalAdmin(user) || user.role === 'owner'); }
+function isAssembler(user) { return !!user && user.role === 'assembler'; }
+function canSeeAssembly(user) { return !!user && (isGlobalAdmin(user) || user.role === 'assembler'); }
+
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+/* ============ Хранилище ============ */
+function emptyDb() {
+  return {
+    users: [],
+    orders: [],
+    carts: {},
+    cartClients: {},
+    drafts: {},
+    assemblyCursor: {},
+    settings: { company: { ...DEFAULT_COMPANY } },
+    orderSeq: 0,
+    contractSeq: 100,
+  };
+}
+function loadDb() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      db = emptyDb();
+      if (Array.isArray(data.users)) db.users = data.users;
+      if (Array.isArray(data.orders)) db.orders = data.orders;
+      if (data.carts && typeof data.carts === 'object') db.carts = data.carts;
+      if (data.cartClients && typeof data.cartClients === 'object') db.cartClients = data.cartClients;
+      if (data.drafts && typeof data.drafts === 'object') db.drafts = data.drafts;
+      if (data.assemblyCursor && typeof data.assemblyCursor === 'object') db.assemblyCursor = data.assemblyCursor;
+      if (data.settings && typeof data.settings === 'object') db.settings = { ...db.settings, ...data.settings };
+      const savedCompany = (db.settings && db.settings.company) || {};
+      const legacyDefaultCompany = savedCompany.name === 'СеткаМастер' && !savedCompany.legal;
+      db.settings.company = { ...DEFAULT_COMPANY, ...savedCompany };
+      if (legacyDefaultCompany) {
+        db.settings.company.name = DEFAULT_COMPANY.name;
+        db.settings.company.legal = DEFAULT_COMPANY.legal;
+      }
+      db.orderSeq = Number(data.orderSeq) || 0;
+      db.contractSeq = Number(data.contractSeq) >= 100 ? Number(data.contractSeq) : 100;
+      if (!db.users.some(u => u.role === 'superadmin')) {
+        const firstOwner = db.users.filter(u => u.role === 'owner')
+          .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0];
+        if (firstOwner) {
+          firstOwner.role = 'superadmin';
+          try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) {}
+        }
+      }
+      let hierarchyFixed = false;
+      db.users.forEach(u => {
+        if ((u.role === 'superowner' || u.role === 'superadmin') && u.ownerId !== u.id) { u.ownerId = u.id; hierarchyFixed = true; }
+      });
+      db.users.forEach(u => {
+        if (!u.parentId) return;
+        const parent = db.users.find(x => x.id === u.parentId);
+        if (parent && parent.role === 'superowner' && u.ownerId !== parent.id) { u.ownerId = parent.id; hierarchyFixed = true; }
+      });
+      if (hierarchyFixed) { try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) {} }
+      return;
+    }
+  } catch (e) { console.warn('loadDb:', e); }
+  db = emptyDb();
+}
+function saveDb() {
+  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+  catch (e) { console.warn('saveDb:', e); toast('Не удалось сохранить данные'); }
+}
+function makeSalt() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+function fallbackHash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16);
+}
+async function hashPassword(pw, salt) {
+  const str = salt + ':' + pw;
+  if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { /* fallback */ }
+  }
+  return fallbackHash(str);
+}
+function isEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim()); }
+function findUserByEmail(email) {
+  const e = String(email || '').trim().toLowerCase();
+  return db.users.find(u => String(u.email || '').toLowerCase() === e) || null;
+}
+async function createUser({ email, password, name, role, phone, org, markup, ownerId, parentId }) {
+  const salt = makeSalt();
+  const passHash = await hashPassword(password, salt);
+  const user = {
+    id: 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+    email: String(email || '').trim(),
+    salt, passHash,
+    role: role || 'measurer',
+    name: String(name || '').trim(),
+    phone: String(phone || '').trim(),
+    org: String(org || '').trim(),
+    markup: Number(markup) || 0,
+    ownerId: ownerId || null,
+    parentId: parentId || null,
+    blocked: false,
+    createdAt: new Date().toISOString(),
+  };
+  db.users.push(user);
+  saveDb();
+  return user;
+}
+function setSession(id) { try { localStorage.setItem(SESSION_KEY, id); } catch (e) {} }
+function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+function restoreSession() {
+  try {
+    const id = localStorage.getItem(SESSION_KEY);
+    if (!id) return null;
+    const u = db.users.find(x => x.id === id) || null;
+    if (u && u.blocked) { clearSession(); return null; }
+    return u;
+  } catch (e) { return null; }
+}
+function companyInfo() { return db.settings.company || DEFAULT_COMPANY; }
+function requisitesForUser(user) {
+  if (user && user.role === 'dealer') {
+    const r = user.requisites || {};
+    return {
+      name: r.name || user.org || user.name || user.email || 'Дилер',
+      legal: r.legal || '',
+      inn: r.inn || '',
+      ogrn: r.ogrn || '',
+      address: r.address || '',
+      city: r.city || '',
+      phone: r.phone || user.phone || '',
+      email: r.email || user.email || '',
+      bank: r.bank || '',
+    };
+  }
+  return companyInfo();
+}
+
+/* ============ Авторизация ============ */
+function showAuthError(id, msg) {
+  const el = $(id);
+  if (!msg) { el.classList.remove('show'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hasAppPin(user) {
+  return !!(user && user.appPinSalt && user.appPinHash);
+}
+function updateAuthScreen() {
+  const hasUsers = db.users.length > 0;
+  $('auth-setup').hidden = hasUsers;
+  $('auth-login').hidden = !hasUsers;
+  $('app-lock-card').hidden = true;
+  showAuthError('login-error', '');
+  showAuthError('setup-error', '');
+  showAuthError('app-lock-error', '');
+  setTimeout(() => {
+    const f = hasUsers ? $('login-email') : $('setup-email');
+    if (f && $('lock').style.display !== 'none') f.focus();
+  }, 60);
+}
+function showLoginScreen(prefillEmail) {
+  pendingUser = null;
+  currentUser = null;
+  $('lock').style.display = 'flex';
+  $('appbar').hidden = true;
+  $('tabs').hidden = true;
+  $('main').hidden = true;
+  closeDocModal();
+  updateAuthScreen();
+  if (prefillEmail && $('login-email')) $('login-email').value = prefillEmail;
+}
+function showAppLock(user) {
+  pendingUser = user;
+  currentUser = null;
+  $('lock').style.display = 'flex';
+  $('appbar').hidden = true;
+  $('tabs').hidden = true;
+  $('main').hidden = true;
+  closeDocModal();
+  $('auth-setup').hidden = true;
+  $('auth-login').hidden = true;
+  $('app-lock-card').hidden = false;
+  $('app-lock-user').textContent = [user.name, user.email].filter(Boolean).join(' · ');
+  $('app-lock-pin').value = '';
+  showAuthError('app-lock-error', '');
+  const hasBio = !!(user.biometricCredential && user.biometricCredential.id && user.biometricCredential.spki);
+  $('app-lock-bio-btn').hidden = !hasBio;
+  if (lockBiometricAutoTimer) { clearTimeout(lockBiometricAutoTimer); lockBiometricAutoTimer = null; }
+  if (hasBio) {
+    lockBiometricAutoTimer = setTimeout(() => {
+      lockBiometricAutoTimer = null;
+      if (pendingUser === user && !authPromptBusy && window.PublicKeyCredential && navigator.credentials) unlockWithBiometric(true);
+    }, 250);
+  }
+  setTimeout(() => { const f = $('app-lock-pin'); if (f) f.focus(); }, 60);
+}
+async function handleSetup() {
+  const email = $('setup-email').value.trim();
+  const name = $('setup-name').value.trim();
+  const pass = $('setup-pass').value;
+  const pass2 = $('setup-pass2').value;
+  if (db.users.length) return;
+  if (!isEmail(email)) return showAuthError('setup-error', 'Укажите корректный e-mail.');
+  if (!name) return showAuthError('setup-error', 'Укажите имя.');
+  if (pass.length < 4) return showAuthError('setup-error', 'Пароль — не менее 4 символов.');
+  if (pass !== pass2) return showAuthError('setup-error', 'Пароли не совпадают.');
+  const user = await createUser({ email, password: pass, name, role: 'superadmin' });
+  user.ownerId = user.id;
+  saveDb();
+  setSession(user.id);
+  enterApp(user);
+}
+async function handleLogin() {
+  const email = $('login-email').value.trim();
+  const pass = $('login-pass').value;
+  const user = findUserByEmail(email);
+  if (!user) return showAuthError('login-error', 'Аккаунт не найден. Проверьте e-mail.');
+  if (user.blocked) return showAuthError('login-error', 'Аккаунт заблокирован. Обратитесь к администратору.');
+  const h = await hashPassword(pass, user.salt);
+  if (h !== user.passHash) return showAuthError('login-error', 'Неверный пароль.');
+  setSession(user.id);
+  $('login-pass').value = '';
+  enterApp(user);
+}
+
+function appPinDigits(value) {
+  return String(value || '').replace(/\D/g, '').slice(0, 4);
+}
+async function unlockWithPin() {
+  const user = pendingUser;
+  if (!user) return;
+  const pin = appPinDigits($('app-lock-pin').value);
+  if (pin.length !== 4) return showAuthError('app-lock-error', 'Введите 4-значный код.');
+  const hash = await hashPassword(pin, user.appPinSalt);
+  if (hash !== user.appPinHash) {
+    $('app-lock-pin').value = '';
+    return showAuthError('app-lock-error', 'Неверный код.');
+  }
+  showAuthError('app-lock-error', '');
+  enterApp(user);
+}
+async function unlockWithBiometric(auto) {
+  const user = pendingUser;
+  if (!user || !user.biometricCredential || authPromptBusy) return;
+  showAuthError('app-lock-error', '');
+  authPromptBusy = true;
+  try {
+    await verifyBiometric(user.biometricCredential);
+    enterApp(user);
+  } catch (e) {
+    if (!auto || (e && e.name !== 'NotAllowedError')) {
+      showAuthError('app-lock-error', auto ? 'Введите код или войдите по паролю аккаунта.' : 'Не удалось войти по биометрии. Введите код.');
+    }
+    const f = $('app-lock-pin'); if (f) f.focus();
+  } finally {
+    authPromptBusy = false;
+  }
+}
+function useAccountPasswordForLock() {
+  const email = pendingUser ? pendingUser.email : '';
+  showLoginScreen(email);
+}
+function bytesEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+function bufferToB64u(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function b64uToBuffer(s) {
+  const pad = '='.repeat((4 - String(s).length % 4) % 4);
+  const bin = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+function joinBytes(parts) {
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.length; }
+  return out;
+}
+async function sha256Bytes(bytes) {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+}
+function derEcdsaSignatureToRaw(derBuf) {
+  const der = new Uint8Array(derBuf);
+  let pos = 0;
+  if (der[pos++] !== 0x30) throw new Error('Некорректная подпись');
+  const readLen = () => {
+    let l = der[pos++];
+    if (l & 0x80) {
+      const n = l & 0x7f;
+      l = 0;
+      for (let i = 0; i < n; i++) l = (l << 8) | der[pos++];
+    }
+    return l;
+  };
+  readLen();
+  if (der[pos++] !== 0x02) throw new Error('Некорректная подпись');
+  const rLen = readLen();
+  let r = der.slice(pos, pos + rLen);
+  pos += rLen;
+  if (der[pos++] !== 0x02) throw new Error('Некорректная подпись');
+  const sLen = readLen();
+  let s = der.slice(pos, pos + sLen);
+  while (r.length > 32 && r[0] === 0) r = r.slice(1);
+  while (s.length > 32 && s[0] === 0) s = s.slice(1);
+  if (r.length > 32) r = r.slice(r.length - 32);
+  if (s.length > 32) s = s.slice(s.length - 32);
+  const raw = new Uint8Array(64);
+  raw.set(r, 32 - r.length);
+  raw.set(s, 64 - s.length);
+  return raw;
+}
+async function biometricAvailable() {
+  try {
+    if (!window.PublicKeyCredential || !navigator.credentials) return false;
+    if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') return false;
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch (e) {
+    return false;
+  }
+}
+async function registerBiometric(user) {
+  if (!window.PublicKeyCredential || !navigator.credentials || !window.crypto || !crypto.subtle) {
+    throw new Error('Биометрия недоступна в этом браузере');
+  }
+  if (!(await biometricAvailable())) {
+    throw new Error('На устройстве не настроен отпечаток пальца или Face ID');
+  }
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const userId = crypto.getRandomValues(new Uint8Array(16));
+  const credential = await navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: 'СеткаМастер' },
+      user: { id: userId, name: user.email || user.id, displayName: user.name || user.email || 'Пользователь' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+      timeout: 60000,
+      attestation: 'none',
+    },
+  });
+  if (!credential || !credential.response) throw new Error('Не удалось создать ключ биометрии');
+  const spki = typeof credential.response.getPublicKey === 'function' ? credential.response.getPublicKey() : null;
+  if (!spki) throw new Error('Браузер не поддерживает сохранение ключа биометрии');
+  await crypto.subtle.importKey('spki', spki, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  return {
+    id: bufferToB64u(credential.rawId),
+    spki: bufferToB64u(spki),
+    alg: -7,
+    createdAt: new Date().toISOString(),
+  };
+}
+async function verifyBiometric(cred) {
+  if (!window.PublicKeyCredential || !navigator.credentials || !window.crypto || !crypto.subtle) {
+    throw new Error('Биометрия недоступна');
+  }
+  if (!cred || !cred.id || !cred.spki) throw new Error('Биометрия не настроена');
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const assertion = await navigator.credentials.get({
+    publicKey: {
+      challenge,
+      allowCredentials: [{ type: 'public-key', id: b64uToBuffer(cred.id) }],
+      timeout: 60000,
+      userVerification: 'required',
+    },
+  });
+  if (!assertion || !assertion.response) throw new Error('Нет ответа от биометрии');
+  const resp = assertion.response;
+  const clientDataBytes = new Uint8Array(resp.clientDataJSON);
+  const clientData = JSON.parse(new TextDecoder().decode(clientDataBytes));
+  if (clientData.type !== 'webauthn.get') throw new Error('Неверный тип ответа');
+  if (clientData.challenge !== bufferToB64u(challenge)) throw new Error('Проверка challenge не пройдена');
+  if (clientData.origin !== location.origin) throw new Error('Домен не совпадает');
+  const authData = new Uint8Array(resp.authenticatorData);
+  const rpHash = await sha256Bytes(new TextEncoder().encode(location.hostname));
+  if (!bytesEqual(authData.slice(0, 32), rpHash)) throw new Error('Домен ключа не совпадает');
+  const flags = authData[32];
+  if ((flags & 0x05) !== 0x05) throw new Error('Пользователь не подтверждён');
+  const signed = joinBytes([authData, await sha256Bytes(clientDataBytes)]);
+  const key = await crypto.subtle.importKey('spki', new Uint8Array(b64uToBuffer(cred.spki)), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const rawSig = derEcdsaSignatureToRaw(resp.signature);
+  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: { name: 'SHA-256' } }, key, rawSig, signed);
+  if (!ok) throw new Error('Подпись не совпала');
+}
+
+/* ============ Загрузка прайс-книги ============ */
+const priceBook = { cats: {}, failed: {} };
+function decodePriceBookCategory(catKey, meta, buf) {
+  let pos = 0;
+  const readVarint = () => {
+    let res = 0, shift = 0;
+    while (true) {
+      const b = buf[pos++];
+      res += (b & 0x7f) * 2 ** shift;
+      if (!(b & 0x80)) break;
+      shift += 7;
+    }
+    return res;
+  };
+  const { nw, nh, variants } = meta;
+  const grid = new Int32Array(nw * nh * variants);
+  for (let s = 0; s < variants; s++) {
+    let prev = new Int32Array(nh);
+    for (let wi = 0; wi < nw; wi++) {
+      const cur = new Int32Array(nh);
+      for (let hi = 0; hi < nh; hi++) {
+        const u = readVarint();
+        const d = (u % 2 === 0) ? (u / 2) : -((u + 1) / 2);
+        let pred;
+        if (wi > 0 && hi > 0) pred = cur[hi - 1] + prev[hi] - prev[hi - 1];
+        else if (hi > 0) pred = cur[hi - 1];
+        else if (wi > 0) pred = prev[hi];
+        else pred = 0;
+        const val = pred + d;
+        cur[hi] = val;
+        grid[(wi * nh + hi) * variants + s] = val;
+      }
+      prev = cur;
+    }
+  }
+  return { meta, grid };
+}
+async function loadPriceBookCategory(catKey) {
+  if (!catKey || !PRICEBOOK_FILES[catKey]) return true;
+  if (priceBook.cats[catKey]) return true;
+  if (priceBook.failed[catKey]) return false;
+  try {
+    const meta = PRICEBOOK_FILES[catKey];
+    const resp = await fetch(meta.url);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const compressed = await resp.arrayBuffer();
+    const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const buf = new Uint8Array(await new Response(stream).arrayBuffer());
+    priceBook.cats[catKey] = decodePriceBookCategory(catKey, meta, buf);
+    return true;
+  } catch (e) {
+    console.warn('Прайс-книга недоступна:', catKey, e);
+    priceBook.failed[catKey] = true;
+    return false;
+  }
+}
+function getPriceBookPrice(catKey, w, h, slot) {
+  const c = priceBook.cats[catKey];
+  if (!c) return null;
+  const { w0, h0, step, nw, nh, variants } = c.meta;
+  const wMax = w0 + step * (nw - 1), hMax = h0 + step * (nh - 1);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < w0 || w > wMax || h < h0 || h > hMax) return null;
+  const wi = Math.floor((w - w0) / step);
+  const hi = Math.floor((h - h0) / step);
+  const wA = w0 + wi * step, hA = h0 + hi * step;
+  const tx = (w - wA) / step, ty = (h - hA) / step;
+  const wi1 = tx === 0 ? wi : wi + 1;
+  const hi1 = ty === 0 ? hi : hi + 1;
+  const at = (W, H) => c.grid[(W * nh + H) * variants + slot];
+  const p00 = at(wi, hi);
+  if (tx === 0 && ty === 0) return p00 > 0 ? p00 : null;
+  const p10 = at(wi1, hi), p01 = at(wi, hi1), p11 = at(wi1, hi1);
+  if (p00 > 0 && p10 > 0 && p01 > 0 && p11 > 0) {
+    const v = (1 - tx) * (1 - ty) * p00 + tx * (1 - ty) * p10 + (1 - tx) * ty * p01 + tx * ty * p11;
+    return Math.round(v);
+  }
+  if (p00 > 0) return p00;
+  return null;
+}
+
+function mosquitoBasePrice(area) {
+  for (const [max, price] of MOSQUITO_TIERS) if (area < max - 1e-9) return price;
+  const step = Math.floor((area - 2.1 + 1e-9) / 0.2);
+  return 2600 + Math.max(0, step) * 200;
+}
+
+/* ============ Расчёт ============ */
+function getRetailPrice() {
+  const c = currentCat();
+  const v = currentVariant();
+  const w = state.width, h = state.height;
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  const area = (w / 1000) * (h / 1000);
+  if (c.priceMode === 'formula') {
+    const fabric = c.fabrics[state.fabricIdx];
+    const profile = c.profileColors[state.profileColorIdx || 0];
+    return mosquitoBasePrice(area) + (fabric ? fabric.surcharge : 0) + (profile ? profile.extra : 0);
+  }
+  let slot = 0;
+  if (c.id === 'mesh') {
+    const mat = c.fabrics[state.fabricIdx];
+    const std = mat.slot === 0;
+    if (state.variantIdx === 1) slot = std ? 1 : 3;
+    else if (state.direction === 'up' || state.direction === 'down') slot = std ? 4 : 5;
+    else slot = std ? 0 : 2;
+  } else if (c.id === 'curtain') {
+    if (state.variantIdx === 0) slot = 0;
+    else slot = state.fabricColor === 'Синий' ? 2 : 1;
+  } else if (c.id === 'partition') {
+    if (state.variantIdx === 1) slot = 1;
+    else slot = (state.direction === 'up' || state.direction === 'down') ? 2 : 0;
+  } else if (c.id === 'mansard') {
+    slot = v.slot;
+  }
+  const price = getPriceBookPrice(c.pb, w, h, slot);
+  if (price == null) return null;
+  return price;
+}
+async function loadCurrentPricebook() {
+  const c = currentCat();
+  if (c.priceMode !== 'pricebook') return true;
+  if (priceBook.cats[c.pb]) return true;
+  if (priceBook.failed[c.pb]) return false;
+  state.loading = true;
+  const ok = await loadPriceBookCategory(c.pb);
+  state.loading = false;
+  return ok;
+}
+function montageEnabledForCat(catId) {
+  return MONTAGE_CATS.includes(catId);
+}
+function montageAmountForCat(catId) {
+  if (!currentUser || !montageEnabledForCat(catId)) return 0;
+  if (currentUser.montageConfigured !== true) return 0;
+  const n = Number(currentUser.montage);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function renderMontageCard() {
+  const card = $('montage-card');
+  const collapsed = $('montage-collapsed');
+  if (!card || !collapsed) return;
+  if (!currentUser || !montageEnabledForCat(state.cat)) {
+    card.hidden = true;
+    collapsed.hidden = true;
+    return;
+  }
+  const configured = currentUser.montageConfigured === true;
+  if (!configured || montageEditing) {
+    card.hidden = false;
+    collapsed.hidden = true;
+    const input = $('montage-input');
+    const val = Number(currentUser.montage);
+    input.value = configured && Number.isFinite(val) ? String(Math.round(val)) : '';
+  } else {
+    card.hidden = true;
+    collapsed.hidden = false;
+  }
+}
+function saveMontage() {
+  if (!currentUser) return;
+  const raw = String($('montage-input').value || '').trim().replace(/\s+/g, '').replace(',', '.');
+  const num = raw === '' ? 0 : Number(raw);
+  if (!Number.isFinite(num) || num < 0 || num > 10000000) {
+    toast('Введите корректную сумму монтажа');
+    return;
+  }
+  const value = Math.round(num);
+  currentUser.montage = value;
+  currentUser.montageConfigured = true;
+  const stored = db && Array.isArray(db.users) ? db.users.find(u => u.id === currentUser.id) : null;
+  if (stored) { stored.montage = value; stored.montageConfigured = true; }
+  saveDb();
+  montageEditing = false;
+  renderMontageCard();
+  renderPrice();
+  toast('Монтаж сохранён');
+}
+function markupSourceForUser(user) {
+  if (!user) return null;
+  if (user.role === 'dealer' || isAdmin(user)) return user;
+  const owner = user.ownerId ? db.users.find(u => u.id === user.ownerId) : null;
+  return owner || null;
+}
+function effectiveMarkupForUser(user) {
+  const src = markupSourceForUser(user);
+  return src ? (Number(src.markup) || 0) : 0;
+}
+function priceForUser(retail, user) {
+  if (retail == null) return null;
+  if (!user) return retail;
+  const m = effectiveMarkupForUser(user);
+  return Math.round(retail * (1 + m / 100));
+}
+
+/* ============ Рендер конфигуратора ============ */
+function renderCategoryChips() {
+  $('category-chips').innerHTML = CATS.map(c => `<button class="chip ${c.id === state.cat ? 'active' : ''}" data-cat="${c.id}">${c.name}</button>`).join('');
+  document.querySelectorAll('#category-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    state.cat = btn.dataset.cat;
+    state.variantIdx = 0;
+    state.fabricIdx = 0;
+    state.profileColorIdx = 0;
+    state.direction = 'left';
+    state.handle = HANDLE_OPTIONS[0].value;
+    const d = defaultSizes();
+    state.width = d[0]; state.height = d[1];
+    state.fabricColor = (FABRIC_COLORS_BY_CAT[state.cat] || ['Белый'])[0];
+    montageEditing = false;
+    initCategory();
+  }));
+}
+async function initCategory() {
+  renderCategoryChips();
+  await loadCurrentPricebook();
+  renderVariants();
+  renderDirections();
+  renderHandles();
+  renderBounds();
+  renderSwatches();
+  renderFabricCard();
+  renderMaterialChips();
+  renderMontageCard();
+  renderPrice();
+}
+function renderVariants() {
+  const c = currentCat();
+  $('variant-card').hidden = (c.id === 'mosquito');
+  $('variant-grid').innerHTML = c.variants.map((item, idx) => {
+    const isActive = idx === state.variantIdx;
+    const lines = [`<h4>${item.name}</h4>`];
+    if (item.rangeText) lines.push(`<p style="margin:4px 0 0; font-size:12px; color:var(--muted)">${item.rangeText}</p>`);
+    return `<button class="variant ${isActive ? 'active' : ''}" data-idx="${idx}">${lines.join('')}</button>`;
+  }).join('');
+  document.querySelectorAll('#variant-grid .variant').forEach(btn => btn.addEventListener('click', () => {
+    state.variantIdx = Number(btn.dataset.idx);
+    renderVariants(); renderDirections(); renderHandles(); renderBounds(); renderFabricCard(); renderMaterialChips(); renderSwatches(); renderPrice();
+  }));
+}
+function renderBounds() {
+  const { wMin, wMax, hMin, hMax } = getBounds();
+  const wi = $('width-input'), hi = $('height-input');
+  wi.min = wMin; wi.max = wMax; hi.min = hMin; hi.max = hMax;
+  $('width-hint').textContent = `${wMin}–${wMax} мм`;
+  $('height-hint').textContent = `${hMin}–${hMax} мм`;
+  wi.value = Number.isFinite(state.width) ? String(state.width) : '0';
+  hi.value = Number.isFinite(state.height) ? String(state.height) : '0';
+}
+function renderSwatches() {
+  const c = currentCat();
+  const palette = c.profileColors;
+  const pi = Math.min(state.profileColorIdx || 0, palette.length - 1);
+  state.profileColorIdx = pi;
+  $('profile-swatches').innerHTML = palette.map((item, idx) => {
+    const active = idx === pi;
+    return `<button type="button" class="swatch ${active ? 'active' : ''}" style="background:${item.swatch}" data-idx="${idx}" title="${item.name}" aria-label="${item.name}"></button>`;
+  }).join('');
+  $('profile-name').textContent = `Цвет профиля: ${palette[pi].name}`;
+  document.querySelectorAll('#profile-swatches .swatch').forEach(btn => btn.addEventListener('click', () => {
+    state.profileColorIdx = Number(btn.dataset.idx);
+    renderSwatches();
+    renderPrice();
+  }));
+  if (hasFabricColor() && !isMansardMeshVariant()) {
+    const colors = FABRIC_COLORS_BY_CAT[state.cat];
+    if (!colors.includes(state.fabricColor)) state.fabricColor = colors[0];
+    $('fabric-swatches').innerHTML = colors.map(name => `<button type="button" class="swatch ${state.fabricColor === name ? 'active' : ''}" style="background:${FABRIC_SWATCH[name]}" data-name="${name}" title="${name}" aria-label="${name}"></button>`).join('');
+    $('fabric-name').textContent = `Цвет ткани: ${state.fabricColor}`;
+    document.querySelectorAll('#fabric-swatches .swatch').forEach(btn => btn.addEventListener('click', () => {
+      state.fabricColor = btn.dataset.name;
+      renderSwatches();
+      renderPrice();
+    }));
+  }
+}
+function renderDirections() {
+  const opts = getDirectionsForCurrent();
+  const card = $('direction-card');
+  if (!opts.length) { card.hidden = true; return; }
+  card.hidden = false;
+  if (!opts.some(o => o.value === state.direction)) state.direction = opts[0].value;
+  $('direction-chips').innerHTML = opts.map(o => `<button class="chip ${o.value === state.direction ? 'active' : ''}" data-dir="${o.value}">${o.label}</button>`).join('');
+  document.querySelectorAll('#direction-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    state.direction = btn.dataset.dir;
+    renderDirections();
+    renderPrice();
+  }));
+}
+function renderHandles() {
+  const card = $('handle-card');
+  if (!hasHandleChoice()) { card.hidden = true; return; }
+  card.hidden = false;
+  if (!HANDLE_OPTIONS.some(o => o.value === state.handle)) state.handle = HANDLE_OPTIONS[0].value;
+  $('handle-chips').innerHTML = HANDLE_OPTIONS.map(o => `<button class="chip ${o.value === state.handle ? 'active' : ''}" data-handle="${o.value}">${o.label}</button>`).join('');
+  $('handle-hint').textContent = state.handle === 'front_handle'
+    ? 'Спереди — ручка, с обратной стороны — выемка.'
+    : (state.handle === 'both_recesses' ? 'С обеих сторон — выемки.' : 'С обеих сторон — ручки.');
+  document.querySelectorAll('#handle-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    state.handle = btn.dataset.handle;
+    renderHandles();
+    renderPrice();
+  }));
+}
+function renderFabricCard() {
+  const show = hasFabricColor() && !isMansardMeshVariant();
+  $('fabric-card').style.display = show ? '' : 'none';
+}
+function renderMaterialChips() {
+  const c = currentCat();
+  const show = hasMaterialChips();
+  $('material-card').hidden = !show;
+  if (!show) return;
+  const fabrics = c.fabrics || [];
+  if (state.fabricIdx >= fabrics.length) state.fabricIdx = 0;
+  $('material-chips').innerHTML = fabrics.map((item, idx) => `<button class="chip ${idx === state.fabricIdx ? 'active' : ''}" data-idx="${idx}">${item.name}</button>`).join('');
+  $('material-name').textContent = `Материал: ${fabrics[state.fabricIdx].name}`;
+  document.querySelectorAll('#material-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    state.fabricIdx = Number(btn.dataset.idx);
+    renderMaterialChips();
+    renderPrice();
+  }));
+}
+function validateDimensions() {
+  const { wMin, wMax, hMin, hMax } = getBounds();
+  if (!Number.isFinite(state.width) || !Number.isFinite(state.height) || state.width <= 0 || state.height <= 0) {
+    return `Введите размер: ширина ${wMin}–${wMax} мм, высота ${hMin}–${hMax} мм.`;
+  }
+  if (state.width < wMin || state.width > wMax || state.height < hMin || state.height > hMax) {
+    return `Допустимый диапазон: ширина ${wMin}–${wMax} мм, высота ${hMin}–${hMax} мм.`;
+  }
+  const c = currentCat();
+  if ((c.id === 'partition' || c.id === 'mesh') && currentVariant().maxArea !== undefined) {
+    const area = (state.width / 1000) * (state.height / 1000);
+    if (area > currentVariant().maxArea) {
+      return (c.id === 'mesh' ? 'Одностворчатая сетка плиссе' : 'Одностворчатая перегородка') + `: максимальная площадь — ${currentVariant().maxArea} м².`;
+    }
+  }
+  const retail = getRetailPrice();
+  if (c.priceMode === 'pricebook' && retail == null && priceBook.failed[c.pb]) return 'Прайс-книга недоступна — проверьте файлы .';
+  if (c.priceMode === 'pricebook' && retail == null && !priceBook.cats[c.pb]) return ''; // loading
+  if (c.priceMode === 'pricebook' && retail == null) return 'Для выбранного размера цена не указана.';
+  if (c.priceMode === 'formula' && retail == null) return 'Не удалось рассчитать цену.';
+  return '';
+}
+
+/* ============ Черновики ============ */
+let draftSaveTimer = null;
+function currentDraftSnapshot() {
+  return { cat: state.cat, variantIdx: state.variantIdx, fabricIdx: state.fabricIdx, profileColorIdx: state.profileColorIdx, fabricColor: state.fabricColor, direction: state.direction, handle: state.handle, width: state.width, height: state.height };
+}
+function saveDraft() {
+  if (!currentUser || !db) return;
+  if (!db.drafts || typeof db.drafts !== 'object') db.drafts = {};
+  db.drafts[currentUser.id] = { ...currentDraftSnapshot(), updatedAt: new Date().toISOString() };
+  saveDb();
+}
+function restoreDraft() {
+  if (!currentUser || !db || !db.drafts) return false;
+  const d = db.drafts[currentUser.id];
+  if (!d || !CATS.some(c => c.id === d.cat)) return false;
+  state.cat = d.cat;
+  state.variantIdx = Math.max(0, Math.min(Number(d.variantIdx) || 0, currentCat().variants.length - 1));
+  state.fabricIdx = Math.max(0, Number(d.fabricIdx) || 0);
+  const pal = currentCat().profileColors || [];
+  state.profileColorIdx = Math.max(0, Math.min(Number(d.profileColorIdx) || 0, Math.max(0, pal.length - 1)));
+  state.fabricColor = d.fabricColor || 'Белый';
+  state.direction = d.direction || 'left';
+  state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : HANDLE_OPTIONS[0].value;
+  state.width = Number.isFinite(Number(d.width)) ? Number(d.width) : 0;
+  state.height = Number.isFinite(Number(d.height)) ? Number(d.height) : 0;
+  return true;
+}
+
+/* ============ Иерархия и видимость ============ */
+function userOwnerId(user) {
+  if (!user) return null;
+  if (isGlobalAdmin(user) || user.role === 'owner' || user.role === 'dealer') return user.id;
+  return user.ownerId || null;
+}
+function visibleUsersFor(user) {
+  if (!user) return [];
+  if (isGlobalAdmin(user)) return db.users.slice();
+  if (user.role === 'owner') return db.users.filter(u => u.id === user.id || u.ownerId === user.id);
+  return db.users.filter(u => u.id === user.id);
+}
+function findOwnerName(user) {
+  if (!user) return '';
+  if (user.role === 'owner') return user.name || user.email || '';
+  if (!user.ownerId) return '';
+  const o = db.users.find(u => u.id === user.ownerId);
+  return o ? (o.name || o.email || '') : '';
+}
+function orderOwnerId(order) {
+  if (!order) return null;
+  if (order.ownerId) return order.ownerId;
+  if (order.userId) {
+    const u = db.users.find(x => x.id === order.userId);
+    if (u) return userOwnerId(u);
+  }
+  return null;
+}
+function orderVisibleToUser(order, user) {
+  if (!user || !order) return false;
+  if (isGlobalAdmin(user)) return true;
+  if (user.role === 'owner') return orderOwnerId(order) === user.id;
+  if (user.role === 'assembler') return (order.items || []).some(it => it.assemblerId === user.id);
+  return order.userId === user.id;
+}
+function visibleOrdersForUser(user) {
+  return db.orders.filter(o => orderVisibleToUser(o, user)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+/* ============ Сборка ============ */
+function assignAssemblyItems(order) {
+  if (!order || !Array.isArray(order.items)) return;
+  const ownerId = orderOwnerId(order);
+  const assemblers = db.users.filter(u => u.role === 'assembler' && !u.blocked && (u.ownerId === ownerId || u.id === ownerId));
+  if (!assemblers.length) return;
+  if (!db.assemblyCursor || typeof db.assemblyCursor !== 'object') db.assemblyCursor = {};
+  let cur = Number(db.assemblyCursor[ownerId]) || 0;
+  order.items.forEach(it => {
+    if (it.assemblyPrice == null) it.assemblyPrice = 0;
+    if (it.assemblerId) return;
+    const a = assemblers[cur % assemblers.length];
+    it.assemblerId = a.id;
+    it.assemblerName = a.name || a.email;
+    it.assemblyStatus = 'pending';
+    cur++;
+  });
+  db.assemblyCursor[ownerId] = cur;
+}
+function assemblyItemsForUser(user) {
+  if (!user || !canSeeAssembly(user)) return [];
+  const out = [];
+  db.orders.forEach(order => {
+    if (user.role === 'owner' && orderOwnerId(order) !== user.id) return;
+    (order.items || []).forEach((item, idx) => {
+      if (!item.assemblerId) return;
+      if (user.role === 'assembler' && item.assemblerId !== user.id) return;
+      out.push({ order, item, idx });
+    });
+  });
+  return out.sort((a, b) => new Date(b.order.createdAt) - new Date(a.order.createdAt));
+}
+function assemblyItemHtml(entry) {
+  const { order, item, idx } = entry;
+  const st = item.assemblyStatus || 'pending';
+  const label = st === 'done' ? 'Собрано' : (st === 'accepted' ? 'Принято в работу' : 'Ожидает принятия');
+  const c = order.client || {};
+  const own = isAssembler(currentUser) && item.assemblerId === currentUser.id;
+  const pay = Number(item.assemblyPrice) || 0;
+  const totalPay = pay * (Number(item.qty) || 1);
+  return `<div class="assembly-item ${st === 'done' ? 'done' : ''}">
+    <div class="order-head">
+      <div>
+        <div class="order-title">Заказ № ${esc(order.num)} · Изделие ${idx + 1}</div>
+        <div class="meta">${esc(fmtDateTime(order.createdAt))} · ${esc(c.name || 'Клиент не указан')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div>
+      </div>
+      <span class="status-chip ${st === 'done' ? 'done' : 'work'}">${esc(label)}</span>
+    </div>
+    <div class="order-client"><b>${esc(item.catName || '')}</b> — ${esc(item.variantName || '')} · ${esc(item.width)}×${esc(item.height)} мм · ${esc(item.qty)} шт${item.details ? ' · ' + esc(item.details) : ''}</div>
+    <div class="meta">Сборщик: ${esc(item.assemblerName || '—')} · Цена сборки: ${fmtMoney(pay)}${(Number(item.qty) || 1) > 1 ? ' × ' + esc(item.qty) + ' = ' + fmtMoney(totalPay) : ''}</div>
+    <div class="assembly-actions">
+      ${own && st === 'pending' ? `<button class="btn small" data-assembly-act="accept" data-order="${esc(order.id)}" data-idx="${idx}">Принять</button>` : ''}
+      ${own && st === 'accepted' ? `<button class="btn small" data-assembly-act="done" data-order="${esc(order.id)}" data-idx="${idx}">Собрано</button>` : ''}
+      ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;" data-assembly-price="${esc(order.id)}" data-idx="${idx}">Цена сборки: ${fmtMoney(pay)}</button>` : ''}
+    </div>
+  </div>`;
+}
+function renderAssembly() {
+  const can = canSeeAssembly(currentUser);
+  const asm = isAssembler(currentUser);
+  const subs = $('orders-subtabs');
+  const tabBtn = $('orders-assembly-tab');
+  const ordersBtn = document.querySelector('#orders-subtabs [data-orders-tab="orders"]');
+  const reportBar = $('orders-report-bar');
+  if (!subs || !tabBtn || !ordersBtn) return;
+  subs.hidden = !can;
+  tabBtn.hidden = !can;
+  ordersBtn.hidden = asm;
+  if (reportBar) reportBar.hidden = false;
+  const statRow = document.querySelector('#tab-orders .stat-row');
+  if (statRow) statRow.hidden = asm;
+  if (asm || !can) ordersTab = 'assembly';
+  if (!can) ordersTab = 'orders';
+  if (ordersTab !== 'assembly' && ordersTab !== 'orders') ordersTab = 'orders';
+  const items = assemblyItemsForUser(currentUser);
+  const pending = items.filter(x => (x.item.assemblyStatus || 'pending') !== 'done').length;
+  const badge = $('assembly-badge');
+  if (badge) { badge.hidden = !pending; badge.textContent = pending || ''; }
+  document.querySelectorAll('#orders-subtabs [data-orders-tab]').forEach(b => b.classList.toggle('active', b.dataset.ordersTab === ordersTab));
+  const ordersPanel = $('orders-panel'), assemblyPanel = $('assembly-panel');
+  if (ordersPanel) ordersPanel.hidden = (ordersTab !== 'orders') || asm;
+  if (assemblyPanel) assemblyPanel.hidden = (ordersTab !== 'assembly') || !can;
+  const el = $('assembly-list');
+  if (!el) return;
+  if (!can) { el.innerHTML = ''; return; }
+  let listHtml = items.length ? items.map(assemblyItemHtml).join('') : '<div class="empty">Заданий на сборку пока нет.</div>';
+  if (asm && items.length) {
+    const doneItems = items.filter(x => (x.item.assemblyStatus || 'pending') === 'done');
+    const doneQty = doneItems.reduce((sum, x) => sum + (Number(x.item.qty) || 1), 0);
+    const doneSum = doneItems.reduce((sum, x) => sum + (Number(x.item.assemblyPrice) || 0) * (Number(x.item.qty) || 1), 0);
+    listHtml = `<div class="card" style="padding:12px 14px;"><b>Собрано: ${doneQty} шт · Начислено за сборку: ${fmtMoney(doneSum)}</b></div>` + listHtml;
+  }
+  el.innerHTML = listHtml;
+  document.querySelectorAll('#assembly-list [data-assembly-act]').forEach(btn => btn.addEventListener('click', () => {
+    const order = db.orders.find(o => o.id === btn.dataset.order);
+    if (!order) return;
+    const item = (order.items || [])[Number(btn.dataset.idx)];
+    if (!item) return;
+    item.assemblyStatus = btn.dataset.assemblyAct === 'accept' ? 'accepted' : 'done';
+    saveDb();
+    renderOrders();
+  }));
+  document.querySelectorAll('#assembly-list [data-assembly-price]').forEach(btn => btn.addEventListener('click', () => {
+    if (!isGlobalAdmin(currentUser)) return;
+    const order = db.orders.find(o => o.id === btn.dataset.assemblyPrice);
+    if (!order) return;
+    const item = (order.items || [])[Number(btn.dataset.idx)];
+    if (!item) return;
+    const cur = Number(item.assemblyPrice) || 0;
+    const v = prompt('Цена сборки за 1 шт., ₽:', String(cur));
+    if (v == null) return;
+    const n = Number(String(v).replace(',', '.').replace(/\s+/g, ''));
+    if (!Number.isFinite(n) || n < 0) { toast('Введите корректную цену'); return; }
+    item.assemblyPrice = Math.round(n);
+    saveDb();
+    renderOrders();
+    toast('Цена сборки сохранена');
+  }));
+}
+
+/* ============ Отчёт по заказам и сборке ============ */
+function localIsoDate(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  if (isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function reportAssemblyMode() {
+  return isAssembler(currentUser) || (canSeeAssembly(currentUser) && ordersTab === 'assembly');
+}
+function reportOrders() {
+  const from = $('report-from') ? $('report-from').value : '';
+  const to = $('report-to') ? $('report-to').value : '';
+  return visibleOrdersForUser(currentUser).filter(o => {
+    const d = localIsoDate(o.createdAt);
+    return (!from || d >= from) && (!to || d <= to);
+  });
+}
+function assemblyReportEntries() {
+  const from = $('report-from') ? $('report-from').value : '';
+  const to = $('report-to') ? $('report-to').value : '';
+  return assemblyItemsForUser(currentUser).filter(({ order }) => {
+    const d = localIsoDate(order.createdAt);
+    return (!from || d >= from) && (!to || d <= to);
+  });
+}
+function buildOrdersReportHtml(list, from, to) {
+  const rows = list.map((o, i) => {
+    const c = o.client || {};
+    const items = (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} (${it.qty} шт)`).join('; ');
+    return `<tr><td>${i + 1}</td><td>${esc(o.num)}</td><td>${esc(fmtDateTime(o.createdAt))}</td><td>${esc(o.userName || o.userEmail || '')}</td><td>${esc(c.name || '')}${c.phone ? '<br>' + esc(c.phone) : ''}</td><td>${esc(items)}</td><td class="r">${fmtRub(o.total)}</td><td>${o.maxSent ? 'Отправлено' : 'Не отправлено'}</td></tr>`;
+  }).join('');
+  const sum = list.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const period = (from || to) ? `Период: ${from ? fmtDate(from) : '—'} — ${to ? fmtDate(to) : '—'}` : 'Период: за всё время';
+  return `${docHeaderHtml()}<h1>Отчёт по заказам</h1><div class="doc-sub">${esc(period)} · Заказов: ${list.length}</div><table class="doc-table"><thead><tr><th>№</th><th>Заказ</th><th>Дата</th><th>Оформил</th><th>Клиент</th><th>Состав</th><th class="r">Итого, ₽</th><th>Отправка</th></tr></thead><tbody>${rows || '<tr><td colspan="8">Заказов за период нет</td></tr>'}</tbody></table><p class="doc-note"><b>Итого по отчёту: ${fmtRub(sum)} ₽</b></p>`;
+}
+function buildAssemblyReportHtml(entries, from, to) {
+  const rows = entries.map(({ order, item, idx }, i) => {
+    const st = item.assemblyStatus || 'pending';
+    const status = st === 'done' ? 'Собрано' : (st === 'accepted' ? 'Принято' : 'Ожидает');
+    const pay = Number(item.assemblyPrice) || 0;
+    const sum = pay * (Number(item.qty) || 1);
+    return `<tr><td>${i + 1}</td><td>${esc(fmtDateTime(order.createdAt))}</td><td>${esc(order.num)} · ${idx + 1}</td><td>${esc(item.catName || '')}${item.variantName ? ' — ' + esc(item.variantName) : ''}</td><td>${esc(item.width)}×${esc(item.height)}</td><td>${esc(item.qty)}</td><td>${esc(status)}</td><td class="r">${fmtRub(pay)}</td><td class="r">${fmtRub(sum)}</td></tr>`;
+  }).join('');
+  const done = entries.filter(({ item }) => (item.assemblyStatus || 'pending') === 'done');
+  const doneQty = done.reduce((s, { item }) => s + (Number(item.qty) || 1), 0);
+  const doneSum = done.reduce((s, { item }) => s + (Number(item.assemblyPrice) || 0) * (Number(item.qty) || 1), 0);
+  const period = (from || to) ? `Период: ${from ? fmtDate(from) : '—'} — ${to ? fmtDate(to) : '—'}` : 'Период: за всё время';
+  const who = isAssembler(currentUser) ? 'Сборщик: ' + esc(currentUser.name || currentUser.email) + ' · ' : '';
+  return `${docHeaderHtml()}<h1>Отчёт по сборке</h1><div class="doc-sub">${who}${esc(period)} · Заданий: ${entries.length}</div><table class="doc-table"><thead><tr><th>№</th><th>Дата</th><th>Заказ</th><th>Изделие</th><th>Размер, мм</th><th>Кол-во</th><th>Статус</th><th class="r">Цена сборки, ₽</th><th class="r">Сумма, ₽</th></tr></thead><tbody>${rows || '<tr><td colspan="9">Заданий за период нет</td></tr>'}</tbody></table><p class="doc-note"><b>Собрано изделий: ${doneQty} шт · Начислено за сборку: ${fmtRub(doneSum)} ₽</b></p>`;
+}
+function downloadTextFile(name, text, mime) {
+  const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function printOrdersReport() {
+  const from = $('report-from') ? $('report-from').value : '';
+  const to = $('report-to') ? $('report-to').value : '';
+  if (reportAssemblyMode()) {
+    const entries = assemblyReportEntries();
+    openDocModal(buildAssemblyReportHtml(entries, from, to), 'Отчёт-по-сборке-' + fileStamp(new Date()), '', { kind: 'report', number: null, consumed: false });
+    return;
+  }
+  const list = reportOrders();
+  openDocModal(buildOrdersReportHtml(list, from, to), 'Отчёт-по-заказам-' + fileStamp(new Date()), '', { kind: 'report', number: null, consumed: false });
+}
+function downloadOrdersCsv() {
+  const from = $('report-from') ? $('report-from').value : '';
+  const to = $('report-to') ? $('report-to').value : '';
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  if (reportAssemblyMode()) {
+    const entries = assemblyReportEntries();
+    const head = ['Номер заказа','Дата','Изделие','Размер','Кол-во','Статус','Цена сборки, ₽','Сумма, ₽'];
+    const lines = [head.map(q).join(';')];
+    let totalQty = 0, totalSum = 0;
+    entries.forEach(({ order, item, idx }) => {
+      const st = item.assemblyStatus || 'pending';
+      const status = st === 'done' ? 'Собрано' : (st === 'accepted' ? 'Принято' : 'Ожидает');
+      const pay = Number(item.assemblyPrice) || 0;
+      const qty = Number(item.qty) || 1;
+      const sum = pay * qty;
+      totalQty += qty; totalSum += sum;
+      lines.push([order.num, fmtDateTime(order.createdAt), `${item.catName || ''}${item.variantName ? ' — ' + item.variantName : ''}`, `${item.width}×${item.height}`, qty, status, Math.round(pay), Math.round(sum)].map(q).join(';'));
+    });
+    lines.push(['','','','','ИТОГО','','', Math.round(totalSum)].map(q).join(';'));
+    downloadTextFile('Сборка-' + (from || 'начало') + '-' + (to || 'конец') + '.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    return;
+  }
+  const list = reportOrders();
+  const head = ['Номер','Дата','Оформил','Email','Телефон','Клиент','Телефон клиента','Адрес','Комментарий','Состав','Сумма','Отправка'];
+  const lines = [head.map(q).join(';')];
+  list.forEach(o => {
+    const c = o.client || {};
+    lines.push([o.num, fmtDateTime(o.createdAt), o.userName || '', o.userEmail || '', o.userPhone || '', c.name || '', c.phone || '', c.address || '', c.comment || '', (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} ${it.qty}шт`).join('; '), Math.round(Number(o.total) || 0), o.maxSent ? 'Отправлено' : 'Не отправлено'].map(q).join(';'));
+  });
+  downloadTextFile('Заказы-' + (from || 'начало') + '-' + (to || 'конец') + '.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+}
+
+function renderPrice() {
+  if (!currentUser) return;
+  const c = currentCat();
+  const retail = getRetailPrice();
+  const basePrice = priceForUser(retail, currentUser);
+  const finalPrice = basePrice == null ? null : basePrice + montageAmountForCat(c.id);
+  $('p-simple').textContent = fmtMoney(finalPrice);
+  $('price-note').hidden = true;
+  const err = validateDimensions();
+  if (err) {
+    $('error-box').textContent = err;
+    $('error-box').classList.add('show');
+  } else {
+    $('error-box').classList.remove('show');
+  }
+  $('add-cart-btn').disabled = !!err || retail == null;
+  saveDraft();
+}
+
+/* ============ Корзина ============ */
+function getCart() {
+  if (!currentUser) return [];
+  if (!Array.isArray(db.carts[currentUser.id])) db.carts[currentUser.id] = [];
+  return db.carts[currentUser.id];
+}
+function setCart(cart) { db.carts[currentUser.id] = cart; saveDb(); }
+function getCartClient() {
+  if (!db.cartClients[currentUser.id]) db.cartClients[currentUser.id] = { name: '', phone: '', address: '', comment: '' };
+  const c = db.cartClients[currentUser.id];
+  if (!c.name) c.name = '';
+  if (!c.phone) c.phone = '';
+  if (!c.address) c.address = '';
+  if (!c.comment) c.comment = '';
+  return c;
+}
+function cartTotal(cart) { return cart.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0); }
+function cartQty(cart) { return cart.reduce((s, it) => s + (Number(it.qty) || 1), 0); }
+function updateCartBadge() {
+  if (!currentUser) return;
+  const n = cartQty(getCart());
+  const b = $('cart-badge');
+  if (n > 0) { b.hidden = false; b.textContent = n; } else { b.hidden = true; b.textContent = ''; }
+}
+const KP_PROFILE_HEX = { 'Белый': '#ffffff', 'Коричневый': '#5a3d2b', 'Антрацит': '#3b4147', 'Чёрный': '#1d1c1c', 'Бежевый': '#d8c1a0', 'Светло-серый': '#cfd3d6' };
+const KP_FABRIC_HEX = { 'Белый': '#f8f9fa', 'Песочный': '#e8d8b8', 'Светло-серый': '#d1d5d8', 'Тёмно-серый': '#6c757d', 'Синий': '#4a6c8c' };
+function visualForCurrent() {
+  const c = currentCat();
+  let matIndex = 0, optIndex = 0;
+  if (c.id === 'mosquito' || c.id === 'mesh') matIndex = state.fabricIdx;
+  else if (c.id === 'curtain') matIndex = state.variantIdx;
+  else if (c.id === 'partition') matIndex = Math.max(0, (FABRIC_COLORS_BY_CAT.partition || []).indexOf(state.fabricColor));
+  else if (c.id === 'mansard') matIndex = state.variantIdx;
+  if (c.id === 'mesh' || c.id === 'partition') optIndex = state.variantIdx;
+  const profile = c.profileColors[Math.min(state.profileColorIdx || 0, c.profileColors.length - 1)] || { name: 'Белый' };
+  const fc = hasFabricColor() && !isMansardMeshVariant() ? state.fabricColor : 'Белый';
+  return {
+    cat: c.id,
+    state: c.id === 'mosquito' ? 'installed' : 'closed',
+    matIndex,
+    optIndex,
+    direction: state.direction === 'right' ? 'right' : 'left',
+    lowThreshold: false,
+    fabricColor: fc,
+    profileColor: profile.name,
+    width: state.width,
+    height: state.height,
+  };
+}
+function visualForItem(it) {
+  if (it.visual) {
+    return {
+      ...it.visual,
+      width: it.width,
+      height: it.height,
+      profileColor: it.visual.profileColor || it.profileColor || 'Белый',
+    };
+  }
+  const cat = it.catId || 'mosquito';
+  const details = it.details || '';
+  const variant = it.variantName || '';
+  const fabricMatch = details.match(/полотно:\s*([^·]+)/);
+  const fabricColor = fabricMatch ? fabricMatch[1].trim() : 'Белый';
+  let matIndex = 0, optIndex = 0, fabricForShow = 'Белый';
+  if (cat === 'mosquito') {
+    if (details.includes('Антипыль')) matIndex = 3;
+    else if (details.includes('Антимошка Премиум')) matIndex = 2;
+    else if (details.includes('Антимошка')) matIndex = 1;
+    else matIndex = 0;
+  } else if (cat === 'mesh') {
+    if (details.includes('Антипыль')) matIndex = 2;
+    else if (details.includes('Евро')) matIndex = 1;
+    else matIndex = 0;
+    optIndex = variant.includes('Двухстворчатая') ? 1 : 0;
+  } else if (cat === 'curtain') {
+    matIndex = variant.includes('Блэкаут') ? 1 : 0;
+    fabricForShow = fabricColor;
+  } else if (cat === 'partition') {
+    matIndex = Math.max(0, (FABRIC_COLORS_BY_CAT.partition || []).indexOf(fabricColor));
+    optIndex = variant.includes('Двухстворчатая') ? 1 : 0;
+    fabricForShow = fabricColor;
+  } else if (cat === 'mansard') {
+    if (variant.includes('Москитная')) matIndex = 1;
+    else if (variant.includes('2 в 1')) matIndex = 2;
+    else matIndex = 0;
+    fabricForShow = fabricColor;
+  }
+  return {
+    cat,
+    state: cat === 'mosquito' ? 'installed' : 'closed',
+    matIndex, optIndex,
+    direction: details.includes('Вправо') ? 'right' : 'left',
+    lowThreshold: false,
+    fabricColor: fabricForShow,
+    profileColor: it.profileColor || 'Белый',
+    width: it.width,
+    height: it.height,
+  };
+}
+function makeCartItem() {
+  const c = currentCat();
+  const v = currentVariant();
+  const retail = getRetailPrice();
+  if (retail == null) return null;
+  const basePrice = priceForUser(retail, currentUser);
+  if (basePrice == null) return null;
+  const montage = montageAmountForCat(c.id);
+  const price = basePrice + montage;
+  const profile = c.profileColors[Math.min(state.profileColorIdx || 0, c.profileColors.length - 1)];
+  const parts = [v.name];
+  if (hasMaterialChips()) {
+    const f = c.fabrics[state.fabricIdx] || c.fabrics[0];
+    parts.push(f.name);
+  }
+  if (hasFabricColor() && !isMansardMeshVariant()) parts.push('полотно: ' + state.fabricColor);
+  parts.push('профиль: ' + profile.name);
+  const dir = currentDirectionLabel();
+  if (dir) parts.push(dir);
+  const handleLabel = hasHandleChoice() ? currentHandleLabel() : '';
+  if (handleLabel) parts.push('ручка: ' + handleLabel);
+  return {
+    id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+    catId: c.id,
+    catName: c.name,
+    variantName: v.name,
+    details: parts.join(' · '),
+    profileColor: profile.name,
+    directionName: dir,
+    handleLabel,
+    visual: visualForCurrent(),
+    width: state.width,
+    height: state.height,
+    montage,
+    retailPrice: retail,
+    unitPrice: price,
+    qty: 1,
+    createdAt: new Date().toISOString(),
+  };
+}
+function addToCart() {
+  if (!currentUser) return;
+  if (validateDimensions()) return;
+  const item = makeCartItem();
+  if (!item) return;
+  const cart = getCart();
+  cart.push(item);
+  setCart(cart);
+  updateCartBadge();
+  const btn = $('add-cart-btn');
+  btn.textContent = 'Добавлено ✓';
+  clearTimeout(addToCart._t);
+  addToCart._t = setTimeout(() => { if (currentUser) $('add-cart-btn').textContent = 'Добавить в корзину'; }, 1200);
+}
+function renderCart() {
+  if (!currentUser) return;
+  const cart = getCart();
+  $('cart-count').textContent = cartQty(cart);
+  $('cart-total').textContent = fmtMoney(cartTotal(cart));
+  const list = $('cart-list');
+  if (!cart.length) {
+    list.innerHTML = '<div class="empty">Корзина пуста. Добавьте изделия в разделе «Расчёт».</div>';
+  } else {
+    list.innerHTML = cart.map(it => `<div class="cart-item">
+      <div class="cart-item-head">
+        <div>
+          <div class="cart-item-title">${esc(it.catName)} — ${esc(it.variantName)}</div>
+          <div class="cart-item-meta">${esc(it.width)} × ${esc(it.height)} мм · ${esc(it.details || '')}</div>
+        </div>
+        <button class="delete-btn" data-del="${esc(it.id)}">Убрать</button>
+      </div>
+      <div class="cart-item-foot">
+        <div class="qty-control">
+          <button data-qty="-" data-id="${esc(it.id)}">−</button>
+          <span>${esc(it.qty)}</span>
+          <button data-qty="+" data-id="${esc(it.id)}">+</button>
+        </div>
+        <div class="cart-item-price">${fmtMoney(it.unitPrice * it.qty)}</div>
+      </div>
+    </div>`).join('');
+  }
+  document.querySelectorAll('#cart-list [data-del]').forEach(btn => btn.addEventListener('click', () => {
+    const cart = getCart().filter(x => x.id !== btn.dataset.del);
+    setCart(cart);
+    renderCart();
+    updateCartBadge();
+  }));
+  document.querySelectorAll('#cart-list [data-qty]').forEach(btn => btn.addEventListener('click', () => {
+    const cart = getCart();
+    const it = cart.find(x => x.id === btn.dataset.id);
+    if (!it) return;
+    it.qty = Math.max(1, (Number(it.qty) || 1) + (btn.dataset.qty === '+' ? 1 : -1));
+    setCart(cart);
+    renderCart();
+    updateCartBadge();
+  }));
+  const cl = getCartClient();
+  if (document.activeElement !== $('client-name')) $('client-name').value = cl.name;
+  if (document.activeElement !== $('client-phone')) $('client-phone').value = cl.phone;
+  if (document.activeElement !== $('client-address')) $('client-address').value = cl.address;
+  if (document.activeElement !== $('client-comment')) $('client-comment').value = cl.comment;
+  const empty = !cart.length;
+  ['make-kp-btn', 'make-contract-btn', 'send-order-btn', 'clear-cart-btn'].forEach(id => { $(id).disabled = empty; });
+}
+
+/* ============ Заказы ============ */
+function buildOrderMessage(order) {
+  const lines = [];
+  lines.push('Заявка с приложения «СеткаМастер»');
+  lines.push(`Заказ № ${order.num} от ${fmtDateTime(order.createdAt)}`);
+  const author = [order.userName, order.userPhone, order.userOrg].filter(Boolean).join(', ');
+  lines.push(`Оформил: ${author || '—'}`);
+  const c = order.client || {};
+  const clientParts = [];
+  if (c.name) clientParts.push(c.name);
+  if (c.phone) clientParts.push('тел. ' + c.phone);
+  if (c.address) clientParts.push('адрес: ' + c.address);
+  if (c.comment) clientParts.push('комментарий: ' + c.comment);
+  lines.push('Клиент: ' + (clientParts.length ? clientParts.join(', ') : '—'));
+  lines.push('');
+  lines.push('Состав заказа:');
+  order.items.forEach((it, i) => {
+    lines.push(`${i + 1}. ${it.catName} — ${it.details || ''}; ${it.width}×${it.height} мм; ${it.qty} шт × ${fmtRub(it.unitPrice)} ₽ = ${fmtRub(it.unitPrice * it.qty)} ₽`);
+  });
+  lines.push('');
+  lines.push(`Итого: ${fmtRub(order.total)} ₽`);
+  lines.push('Стоимость указана с монтажом и установкой. Доставка не включена.');
+  return lines.join('\n').slice(0, 3900);
+}
+async function sendOrderToMax(order) {
+  try {
+    const r = await fetch(MAX_ORDER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: buildOrderMessage(order) }),
+    });
+    const data = await r.json().catch(() => ({}));
+    return r.ok && data.ok !== false;
+  } catch (e) {
+    console.warn('MAX send failed:', e);
+    return false;
+  }
+}
+async function submitOrder() {
+  if (!currentUser || orderBusy) return;
+  const cart = getCart();
+  if (!cart.length) return;
+  orderBusy = true;
+  $('send-order-btn').disabled = true;
+  const cl = getCartClient();
+  db.orderSeq = (Number(db.orderSeq) || 0) + 1;
+  const now = new Date();
+  const order = {
+    id: 'ord-' + now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
+    num: db.orderSeq,
+    userId: currentUser.id,
+    ownerId: userOwnerId(currentUser) || currentUser.id,
+    userName: currentUser.name || currentUser.email,
+    userEmail: currentUser.email,
+    userPhone: currentUser.phone || '',
+    userOrg: currentUser.org || '',
+    userRole: currentUser.role,
+    client: { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' },
+    items: cart.map(x => ({ ...x })),
+    total: cartTotal(cart),
+    status: 'new',
+    createdAt: now.toISOString(),
+    maxSent: false,
+  };
+  assignAssemblyItems(order);
+  db.orders.push(order);
+  db.carts[currentUser.id] = [];
+  saveDb();
+  updateCartBadge();
+  renderCart();
+  renderOrders();
+  switchTab('orders');
+  toast('Заказ № ' + order.num + ' сформирован');
+  const ok = await sendOrderToMax(order);
+  order.maxSent = ok;
+  saveDb();
+  if (currentUser) renderOrders();
+  toast(ok ? 'Заказ № ' + order.num + ' отправлен' : 'Заказ № ' + order.num + ' сохранён. Отправка не удалась.');
+  orderBusy = false;
+  if (currentUser) $('send-order-btn').disabled = false;
+}
+async function resendOrder(id) {
+  if (!currentUser || orderBusy) return;
+  const o = db.orders.find(x => x.id === id);
+  if (!o) return;
+  orderBusy = true;
+  toast('Отправляю заказ № ' + o.num + '…');
+  const ok = await sendOrderToMax(o);
+  o.maxSent = ok;
+  saveDb();
+  renderOrders();
+  toast(ok ? 'Заказ № ' + o.num + ' отправлен' : 'Не удалось отправить заказ. Попробуйте позже.');
+  orderBusy = false;
+}
+function canDeleteOrder(order, user) {
+  if (!order || !user) return false;
+  if (isGlobalAdmin(user)) return true;
+  if (user.role === 'owner') return orderVisibleToUser(order, user);
+  if (user.role !== 'dealer' || order.userId !== user.id) return false;
+  const t = new Date(order.createdAt).getTime();
+  return Number.isFinite(t) && (Date.now() - t) <= ORDER_DELETE_WINDOW_MS;
+}
+function orderCardHtml(o, isOwner) {
+  const status = o.status || 'new';
+  const chip = status === 'new' ? 'new' : (status === 'work' ? 'work' : 'done');
+  const label = status === 'new' ? 'Новый' : (status === 'work' ? 'В работе' : 'Готов');
+  const sent = o.maxSent === true;
+  const metaParts = [fmtDateTime(o.createdAt)];
+  if (isOwner) {
+    metaParts.push(o.userName || o.userEmail || '');
+    if (o.userOrg) metaParts.push(o.userOrg);
+    if (o.userRole) metaParts.push(ROLE_LABELS[o.userRole] || '');
+  }
+  const c = o.client || {};
+  const clientParts = [];
+  if (c.name) clientParts.push('Клиент: ' + esc(c.name));
+  if (c.phone) clientParts.push(esc(c.phone));
+  if (c.address) clientParts.push(esc(c.address));
+  if (c.comment) clientParts.push('(' + esc(c.comment) + ')');
+  const itemsHtml = (o.items || []).map(it => `<li><b>${esc(it.catName)}</b>: ${esc(it.details || '')}; ${esc(it.width)}×${esc(it.height)} мм; ${esc(it.qty)} шт × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.unitPrice * it.qty)}</li>`).join('');
+  return `<div class="order-card ${SHOW_ORDER_STATUSES && status === 'done' ? 'done' : ''}">
+    <div class="order-head">
+      <div>
+        <div class="order-title">Заказ № ${esc(o.num)}${SHOW_ORDER_STATUSES ? ` <span class="status-chip ${chip}">${label}</span>` : ''}</div>
+        <div class="meta">${metaParts.filter(Boolean).map(esc).join(' · ')}</div>
+      </div>
+      ${canDeleteOrder(o, currentUser) ? `<button class="delete-btn" data-act="del" data-id="${esc(o.id)}">Удалить</button>` : ''}
+    </div>
+    <div class="order-client">${clientParts.length ? clientParts.join(' · ') : '<span class="muted">Клиент не указан</span>'}</div>
+    <ul class="order-items">${itemsHtml}</ul>
+    <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
+    <div class="order-actions">
+      <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
+      <button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>
+      <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор</button>
+      ${!sent ? `<button class="btn small secondary" data-act="resend" data-id="${esc(o.id)}">Отправить снова</button>` : ''}
+      ${isOwner && SHOW_ORDER_STATUSES ? `<button class="btn small" data-act="next" data-id="${esc(o.id)}">${status === 'new' ? '→ В работу' : (status === 'work' ? '→ Готов' : 'Готово ✓')}</button>` : ''}
+    </div>
+  </div>`;
+}
+function renderOrders() {
+  if (!currentUser) return;
+  const isOwner = isAdmin(currentUser);
+  const list = visibleOrdersForUser(currentUser);
+  $('stat-count').textContent = list.length;
+  $('stat-sum').textContent = fmtMoney(list.reduce((s, o) => s + (Number(o.total) || 0), 0));
+  const el = $('orders-list');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">Заказов пока нет. Добавьте изделия в корзину и отправьте заказ.</div>';
+  } else {
+    el.innerHTML = list.map(o => orderCardHtml(o, isOwner)).join('');
+  }
+  document.querySelectorAll('#orders-list [data-act="resend"]').forEach(btn => btn.addEventListener('click', () => resendOrder(btn.dataset.id)));
+  document.querySelectorAll('#orders-list [data-act="next"]').forEach(btn => btn.addEventListener('click', () => {
+    const o = db.orders.find(x => x.id === btn.dataset.id);
+    if (!o) return;
+    o.status = o.status === 'new' ? 'work' : 'done';
+    saveDb();
+    renderOrders();
+  }));
+  document.querySelectorAll('#orders-list [data-act="del"]').forEach(btn => btn.addEventListener('click', () => {
+    const o = db.orders.find(x => x.id === btn.dataset.id);
+    if (!o) return;
+    if (!canDeleteOrder(o, currentUser)) { toast('Дилер может удалить свой заказ только в течение 1 часа после отправки'); renderOrders(); return; }
+    if (!confirm('Удалить заказ?')) return;
+    db.orders = db.orders.filter(x => x.id !== btn.dataset.id);
+    saveDb();
+    renderOrders();
+  }));
+  document.querySelectorAll('#orders-list [data-act="doc"]').forEach(btn => btn.addEventListener('click', () => {
+    const o = db.orders.find(x => x.id === btn.dataset.id);
+    if (!o) return;
+    openDocForSource(btn.dataset.doc, { items: o.items, client: o.client, total: o.total, date: o.createdAt, number: o.num, userId: o.userId, orderId: o.id });
+  }));
+  renderAssembly();
+}
+
+/* ============ Печатные формы ============ */
+function docHeaderHtml() {
+  return `<div class="doc-head">
+    <img class="doc-logo" src="${logoDataUrl}" alt="СеткаМастер">
+  </div>`;
+}
+function buildKpHtml(src, docUser = currentUser, visuals = []) {
+  const isDealerDoc = !!(docUser && docUser.role === 'dealer');
+  const c = requisitesForUser(docUser);
+  const items = src.items || [];
+  const total = src.total != null ? src.total : cartTotal(items);
+  const client = src.client || {};
+  const dateStr = fmtDate(src.date);
+  const docCity = isDealerDoc ? String(c.city || '').trim() : '';
+  const num = src.number ? `№ ${esc(src.number)} ` : '';
+  const toParts = [];
+  if (client.name) toParts.push(`Кому: ${esc(client.name)}`);
+  if (client.phone) toParts.push(`Телефон: ${esc(client.phone)}`);
+  if (client.address) toParts.push(`Адрес: ${esc(client.address)}`);
+  const rows = items.map((it, i) => `<tr>
+    <td>${i + 1}</td>
+    <td><b>${esc(it.catName)}</b><br><span class="doc-small">${esc(it.details || '')}</span></td>
+    <td>${esc(it.width)} × ${esc(it.height)}</td>
+    <td>${esc(it.qty)}</td>
+    <td class="r">${fmtRub(it.unitPrice)}</td>
+    <td class="r">${fmtRub(it.unitPrice * it.qty)}</td>
+  </tr>`).join('');
+  const visualsHtml = (visuals || []).map((v, i) => {
+    if (!v || !v.front || !v.back) return '';
+    const it = items[i] || {};
+    return `<div class="kp-visual-item">
+      <div class="kp-visual-title">${i + 1}. ${esc(it.catName || '')} — ${esc(it.details || '')} · ${esc(it.width)} × ${esc(it.height)} мм</div>
+      <div class="kp-visual-row">
+        <figure><img src="${v.front}" alt="Вид спереди"><figcaption>Вид спереди</figcaption></figure>
+        <figure><img src="${v.back}" alt="Вид сзади"><figcaption>Вид сзади</figcaption></figure>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="docdoc">
+    ${docHeaderHtml()}
+    <h1>Коммерческое предложение</h1>
+    <div class="doc-sub">${num}от ${dateStr}${docCity ? ' · г. ' + esc(docCity) : ''}</div>
+    ${toParts.length ? `<div class="doc-to">${toParts.join('<br>')}</div>` : ''}
+    <table class="doc-table">
+      <thead><tr><th>№</th><th>Наименование и характеристики</th><th>Размер, мм</th><th>Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма, ₽</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr class="doc-total-row"><td colspan="5" class="r">Итого</td><td class="r">${fmtRub(total)}</td></tr></tfoot>
+    </table>
+    ${visualsHtml ? `<div class="kp-visuals"><div class="kp-visuals-title">Внешний вид изделий</div>${visualsHtml}</div>` : ''}
+    <div class="doc-note">Срок действия предложения — 14 дней. Стоимость указана с монтажом и установкой. Доставка не включена в стоимость, если не согласовано иное.</div>
+    <div class="doc-foot">${[c.phone, c.email].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="doc-fine">Настоящее коммерческое предложение не является публичной офертой.</div>
+  </div>`;
+}
+function buildContractHtml(src, docUser = currentUser, visuals = []) {
+  const items = src.items || [];
+  const total = src.total != null ? src.total : cartTotal(items);
+  const hasMontage = items.some(it => Number(it.montage) > 0);
+  const client = src.client || {};
+  const isDealerDoc = !!(docUser && docUser.role === 'dealer');
+  const isMeasurerDoc = !!(docUser && docUser.role === 'measurer');
+  const c = requisitesForUser(docUser);
+  const dateStr = fmtDate(src.date);
+  const docCity = isDealerDoc ? String(c.city || '').trim() : '';
+  const num = src.number ? String(src.number) : '____';
+  let partyDetails = '';
+  let signContacts = '';
+  if (isMeasurerDoc) {
+    const execName = docUser.name || docUser.email || '________________';
+    const measurerPhone = docUser.phone || '';
+    const companyDetails = [
+      c.legal || c.name,
+      c.inn ? 'ИНН ' + c.inn : '',
+      c.ogrn ? 'ОГРН/ОГРНИП ' + c.ogrn : '',
+      c.address ? 'адрес: ' + c.address : '',
+      [c.phone, c.email].filter(Boolean).length ? 'тел./e-mail: ' + [c.phone, c.email].filter(Boolean).join(', ') : ''
+    ].filter(Boolean).join(', ');
+    partyDetails = `${esc(execName)}${measurerPhone ? ', тел.: ' + esc(measurerPhone) : ''}${companyDetails ? ', действующий от имени ' + esc(companyDetails) : ''}`;
+    signContacts = `${esc(execName)}${measurerPhone ? '<br>' + esc(measurerPhone) : ''}`;
+  } else {
+    const execName = isDealerDoc
+      ? (c.legal || c.name || docUser.name || docUser.email || '________________')
+      : (c.legal || (c.name ? 'Интернет-магазин ' + c.name : 'Муртазалиев А. А. (интернет-магазин «СеткаМастер»)'));
+    const execContacts = [c.phone, c.email].filter(Boolean).map(esc).join(', ');
+    partyDetails = `${esc(execName)}${c.inn ? ', ИНН ' + esc(c.inn) : ''}${c.ogrn ? ', ОГРН/ОГРНИП ' + esc(c.ogrn) : ''}, адрес: ${esc(c.address || '________________')}${execContacts ? ', тел./e-mail: ' + execContacts : ''}`;
+    signContacts = `${esc(execName)}${c.phone ? '<br>' + esc(c.phone) : ''}`;
+  }
+  const clientName = client.name || '________________________________';
+  const clientPhone = client.phone || '________________';
+  const clientAddress = client.address || '________________________________';
+  const rows = items.map((it, i) => `<tr>
+    <td>${i + 1}</td>
+    <td><b>${esc(it.catName)}</b><br><span class="doc-small">${esc(it.details || '')}</span></td>
+    <td>${esc(it.width)} × ${esc(it.height)}</td>
+    <td>${esc(it.qty)}</td>
+    <td class="r">${fmtRub(it.unitPrice)}</td>
+    <td class="r">${fmtRub(it.unitPrice * it.qty)}</td>
+  </tr>`).join('');
+  const contractVisualsHtml = (visuals || []).map((v, i) => {
+    if (!v || !v.front || !v.back) return '';
+    const it = items[i] || {};
+    return `<div class="kp-visual-item">
+      <div class="kp-visual-title">${i + 1}. ${esc(it.catName || '')} — ${esc(it.details || '')} · ${esc(it.width)} × ${esc(it.height)} мм</div>
+      <div class="kp-visual-row">
+        <figure><img src="${v.front}" alt="Вид спереди"><figcaption>Вид спереди</figcaption></figure>
+        <figure><img src="${v.back}" alt="Вид сзади"><figcaption>Вид сзади</figcaption></figure>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="docdoc">
+    ${docHeaderHtml()}
+    <h1>Договор № ${esc(num)}</h1>
+    <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}</div>
+    <p class="doc-p">${partyDetails}, именуемый в дальнейшем «Исполнитель», с одной стороны, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
+    <div class="doc-section"><h3>1. Предмет договора</h3>
+      <p>1.1. Исполнитель обязуется изготовить и передать Заказчику изделия (москитные сетки, системы плиссе и комплектующие) по спецификации (Приложение № 1), а Заказчик обязуется принять и оплатить изделия.</p>
+      <p>1.2. Изделия изготавливаются по размерам, цвету профиля, типу и цвету полотна, указанным Заказчиком при замере и приведённым в спецификации.</p>
+    </div>
+    <div class="doc-section"><h3>2. Цена и порядок расчётов</h3>
+      <p>2.1. Общая стоимость изделий составляет <b>${fmtRub(total)} ₽</b>. Сумма прописью: (${esc(amountInWords(total))}).</p>
+      <p>2.2. Порядок оплаты: предоплата от 50% стоимости изделий. Оплата возможна наличными, переводом, по QR-коду.</p>
+      <p>2.3. ${hasMontage ? 'Доставка и монтаж включены в стоимость изделий.' : 'Доставка и монтаж в стоимость изделий не входят (если иное не согласовано сторонами).'}</p>
+    </div>
+    <div class="doc-section"><h3>3. Срок изготовления</h3>
+      <p>3.1. Срок изготовления изделий — 1–2 рабочих дня (перегородки плиссе — 5–7 рабочих дней) с момента подтверждения заказа и поступления оплаты.</p>
+    </div>
+    <div class="doc-section"><h3>4. Гарантия</h3>
+      <p>4.1. Гарантийный срок на изделия — 1 год с момента передачи. Гарантия не распространяется на механические повреждения после передачи, нарушение инструкции по сборке и эксплуатации, самостоятельную переделку или подрезку изделий.</p>
+    </div>
+    <div class="doc-section"><h3>5. Права и обязанности сторон</h3>
+      <p>5.1. Заказчик отвечает за правильность сообщённых размеров. После запуска изделий в производство изменение размеров и цветов не допускается.</p>
+      <p>5.2. Изделия надлежащего качества, изготовленные по индивидуально-определённым размерам Заказчика, возврату и обмену не подлежат, кроме случаев, предусмотренных законодательством РФ.</p>
+      <p>5.3. Споры разрешаются путём переговоров; при недостижении согласия — в порядке, установленном законодательством РФ.</p>
+    </div>
+    <div class="doc-section"><h3>6. Прочие условия</h3>
+      <p>6.1. Договор вступает в силу с момента подписания и действует до исполнения сторонами обязательств.</p>
+      <p>6.2. Договор составлен в двух экземплярах, имеющих равную юридическую силу, по одному для каждой стороны.</p>
+    </div>
+    <h3>Приложение № 1. Спецификация изделий</h3>
+    <table class="doc-table">
+      <thead><tr><th>№</th><th>Наименование и характеристики</th><th>Размер, мм</th><th>Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма, ₽</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr class="doc-total-row"><td colspan="5" class="r">Итого</td><td class="r">${fmtRub(total)}</td></tr></tfoot>
+    </table>
+    ${contractVisualsHtml ? `<div class="kp-visuals"><div class="kp-visuals-title">Внешний вид изделий</div>${contractVisualsHtml}</div>` : ''}
+    <div class="doc-signs">
+      <div class="doc-sign-col"><b>Исполнитель:</b><br><br><div class="doc-sign-line"></div><span class="doc-small">подпись</span><br><br>${signContacts}</div>
+      <div class="doc-sign-col"><b>Заказчик:</b><br><br><div class="doc-sign-line"></div><span class="doc-small">подпись</span><br><br>${esc(clientName)}${client.phone ? '<br>тел.: ' + esc(client.phone) : ''}</div>
+    </div>
+  </div>`;
+}
+function docShareText(kind, src) {
+  const items = src.items || [];
+  const total = src.total != null ? src.total : cartTotal(items);
+  const client = src.client || {};
+  const lines = [];
+  lines.push(kind === 'kp' ? `Коммерческое предложение от ${fmtDate(src.date)}` : `Договор${src.number ? ' № ' + src.number : ''} от ${fmtDate(src.date)}`);
+  if (client.name) lines.push('Клиент: ' + client.name);
+  items.forEach((it, i) => lines.push(`${i + 1}. ${it.catName} — ${it.details || ''}; ${it.width}×${it.height} мм; ${it.qty} шт × ${fmtRub(it.unitPrice)} ₽ = ${fmtRub(it.unitPrice * it.qty)} ₽`));
+  lines.push('Итого: ' + fmtRub(total) + ' ₽');
+  return lines.join('\n');
+}
+function nextContractNumber() {
+  if (!Number.isFinite(Number(db.contractSeq))) db.contractSeq = 100;
+  return Number(db.contractSeq);
+}
+function consumeContractNumber() {
+  if (!docCurrent || docCurrent.kind !== 'contract' || docCurrent.consumed) return;
+  if (docCurrent.number != null) {
+    db.contractSeq = Math.max(Number(db.contractSeq) || 100, Number(docCurrent.number) + 1);
+    saveDb();
+  }
+  docCurrent.consumed = true;
+}
+let kp3dFrame = null;
+let kp3dReady = null;
+const kpVisualCache = new Map();
+let kpDocBusy = false;
+function ensureKp3dFrame() {
+  if (kp3dReady) return kp3dReady;
+  const f = document.createElement('iframe');
+  f.id = 'kp3d-frame';
+  f.src = 'capture.html';
+  f.setAttribute('aria-hidden', 'true');
+  f.tabIndex = -1;
+  f.style.cssText = 'position:fixed;left:-10000px;top:0;width:560px;height:460px;border:0;opacity:0;pointer-events:none;';
+  document.body.appendChild(f);
+  kp3dFrame = f;
+  kp3dReady = new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; reject(new Error('3D-модуль не загрузился')); } }, 20000);
+    f.onload = () => {
+      const check = () => {
+        if (done) return;
+        if (f.contentWindow && typeof f.contentWindow.captureViews === 'function') {
+          done = true; clearTimeout(timer); resolve();
+        } else setTimeout(check, 60);
+      };
+      check();
+    };
+    f.onerror = () => { if (!done) { done = true; clearTimeout(timer); reject(new Error('Ошибка загрузки 3D-модуля')); } };
+  });
+  return kp3dReady;
+}
+async function renderKpShots(visual) {
+  await ensureKp3dFrame();
+  const stateForShow = {
+    cat: visual.cat,
+    state: visual.state || (visual.cat === 'mosquito' ? 'installed' : 'closed'),
+    width: visual.width,
+    height: visual.height,
+    matIndex: visual.matIndex || 0,
+    optIndex: visual.optIndex || 0,
+    direction: visual.direction || 'left',
+    lowThreshold: !!visual.lowThreshold,
+    fabricColor: visual.fabricColor || 'Белый',
+    profileColor: visual.profileColor || 'Белый',
+  };
+  const profileHex = KP_PROFILE_HEX[stateForShow.profileColor] || KP_PROFILE_HEX['Белый'];
+  const fabricHex = KP_FABRIC_HEX[stateForShow.fabricColor] || KP_FABRIC_HEX['Белый'];
+  return await kp3dFrame.contentWindow.captureViews(stateForShow, profileHex, fabricHex);
+}
+async function buildKpVisuals(items) {
+  const result = new Array(items.length).fill(null);
+  try { await ensureKp3dFrame(); } catch (e) { console.warn('3D frame:', e); return result; }
+  for (let i = 0; i < items.length; i++) {
+    const vis = visualForItem(items[i]);
+    const key = JSON.stringify(vis);
+    let shots = kpVisualCache.get(key);
+    if (!shots) {
+      try { shots = await renderKpShots(vis); kpVisualCache.set(key, shots); }
+      catch (e) { console.warn('KP image error:', e); shots = null; }
+    }
+    result[i] = shots;
+  }
+  return result;
+}
+async function openDocForSource(kind, src) {
+  const docUser = src.userId ? (db.users.find(u => u.id === src.userId) || currentUser) : currentUser;
+  if (kind === 'contract') {
+    let contractNum;
+    if (src.orderId) {
+      const order = db.orders.find(o => o.id === src.orderId);
+      if (order) {
+        if (!order.contractNumber) {
+          order.contractNumber = nextContractNumber();
+          saveDb();
+        }
+        contractNum = order.contractNumber;
+      } else {
+        contractNum = nextContractNumber();
+      }
+    } else {
+      contractNum = nextContractNumber();
+    }
+    const csrc = { ...src, number: contractNum };
+    let contractVisuals = [];
+    try {
+      toast('Формирую договор…');
+      contractVisuals = await buildKpVisuals(src.items || []);
+    } catch (e) { console.warn('Contract visuals:', e); }
+    openDocModal(
+      buildContractHtml(csrc, docUser, contractVisuals),
+      'Договор-' + contractNum + '-' + fileStamp(src.date),
+      docShareText('contract', csrc),
+      { kind: 'contract', number: contractNum, consumed: false }
+    );
+  } else {
+    let visuals = [];
+    try {
+      toast('Формирую КП…');
+      visuals = await buildKpVisuals(src.items || []);
+    } catch (e) { console.warn('KP visuals:', e); }
+    openDocModal(buildKpHtml(src, docUser, visuals), 'КП-' + fileStamp(src.date), docShareText('kp', src), { kind: 'kp', number: null, consumed: false });
+  }
+}
+async function showCartDoc(kind) {
+  const items = getCart();
+  if (!items.length) return;
+  if (kpDocBusy) return;
+  kpDocBusy = true;
+  try {
+    const src = { items, client: getCartClient(), total: cartTotal(items), date: new Date().toISOString() };
+    await openDocForSource(kind, src);
+  } finally {
+    kpDocBusy = false;
+  }
+}
+function openDocModal(html, fileName, shareText, meta = {}) {
+  $('doc-area').innerHTML = html;
+  $('doc-modal').hidden = false;
+  $('doc-modal').scrollTop = 0;
+  docCurrent = { fileName, shareText, ...meta };
+}
+function closeDocModal() {
+  $('doc-modal').hidden = true;
+  $('doc-area').innerHTML = '';
+  docCurrent = null;
+}
+function buildStandaloneDocHtml() {
+  const css = document.getElementById('doc-style').textContent;
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>${esc(docCurrent ? docCurrent.fileName : 'Документ')}</title><style>${css}</style></head><body><div class="doc-area">${$('doc-area').innerHTML}</div></body></html>`;
+}
+function downloadDoc() {
+  if (!docCurrent) return;
+  consumeContractNumber();
+  const html = buildStandaloneDocHtml();
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = docCurrent.fileName + '.html';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function shareDoc() {
+  if (!docCurrent) return;
+  const { fileName, shareText } = docCurrent;
+  try {
+    const html = buildStandaloneDocHtml();
+    if (navigator.canShare) {
+      try {
+        const file = new File([new Blob([html], { type: 'text/html' })], fileName + '.html', { type: 'text/html' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: fileName, text: shareText });
+          consumeContractNumber();
+          return;
+        }
+      } catch (e) { /* fall through */ }
+    }
+    if (navigator.share) { await navigator.share({ title: fileName, text: shareText }); consumeContractNumber(); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(shareText);
+      consumeContractNumber();
+      toast('Текст скопирован в буфер');
+      return;
+    }
+    alert(shareText);
+    consumeContractNumber();
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    console.warn('share error:', e);
+    toast('Не удалось поделиться документом');
+  }
+}
+
+/* ============ Пользователи (только владелец/суперадмин) ============ */
+function renderUsers() {
+  if (!isAdmin(currentUser)) return;
+  fillUserRoleOptions();
+  const el = $('users-list');
+  if (!el) return;
+  const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, measurer: 4, installer: 5, assembler: 6 };
+  const users = visibleUsersFor(currentUser).sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
+  el.innerHTML = users.map(u => {
+    const branch = (u.role === 'owner' || isGlobalAdmin(u)) ? '' : findOwnerName(u);
+    const meta = [u.email, u.phone, u.org, branch ? 'ветка: ' + branch : ''].filter(Boolean).map(esc).join(' · ');
+    const canDelete = u.id !== currentUser.id && (isGlobalAdmin(currentUser) || (currentUser.role === 'owner' && u.ownerId === currentUser.id && !isAdmin(u)));
+    const canBlock = isGlobalAdmin(currentUser) && u.id !== currentUser.id;
+    return `<div class="user-card"${u.blocked ? ' style="opacity:.65;"' : ''}>
+      <div>
+        <div class="user-name">${esc(u.name || u.email)} ${u.blocked ? '<span class="badge" style="background:#b3261e;">Заблокирован</span>' : ''}</div>
+        <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${meta}</div>
+      </div>
+      <div class="user-actions">
+        <span class="badge">${esc(ROLE_LABELS[u.role] || u.role)}</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="reset" data-id="${esc(u.id)}">Пароль</button>` : ''}
+          ${canBlock ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="block" data-id="${esc(u.id)}">${u.blocked ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
+          ${canDelete ? `<button class="delete-btn" data-act="del" data-id="${esc(u.id)}">Удалить</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  document.querySelectorAll('#users-list [data-act="reset"]').forEach(btn => btn.addEventListener('click', async () => {
+    const u = db.users.find(x => x.id === btn.dataset.id);
+    if (!u) return;
+    const p = prompt('Новый пароль для «' + (u.name || u.email) + '» (не менее 4 символов):');
+    if (p == null) return;
+    if (String(p).length < 4) { alert('Пароль слишком короткий.'); return; }
+    u.salt = makeSalt();
+    u.passHash = await hashPassword(String(p), u.salt);
+    saveDb();
+    alert('Пароль изменён.');
+  }));
+  document.querySelectorAll('#users-list [data-act="block"]').forEach(btn => btn.addEventListener('click', () => {
+    const u = db.users.find(x => x.id === btn.dataset.id);
+    if (!u || !isGlobalAdmin(currentUser) || u.id === currentUser.id) return;
+    const block = !u.blocked;
+    if (!confirm((block ? 'Заблокировать' : 'Разблокировать') + ' пользователя «' + (u.name || u.email) + '»?')) return;
+    u.blocked = block;
+    saveDb();
+    renderUsers();
+    toast(block ? 'Пользователь заблокирован' : 'Пользователь разблокирован');
+  }));
+  document.querySelectorAll('#users-list [data-act="del"]').forEach(btn => btn.addEventListener('click', () => {
+    const u = db.users.find(x => x.id === btn.dataset.id);
+    if (!u || u.id === currentUser.id) return;
+    if ((u.role === 'superadmin' || u.role === 'superowner') && db.users.filter(x => x.role === u.role).length <= 1) {
+      alert('Нельзя удалить единственного пользователя с этой ролью.'); return;
+    }
+    if (!confirm('Удалить пользователя «' + (u.name || u.email) + '»?')) return;
+    db.users = db.users.filter(x => x.id !== u.id);
+    delete db.carts[u.id]; delete db.cartClients[u.id];
+    saveDb(); renderUsers(); toast('Пользователь удалён');
+  }));
+}
+function fillUserRoleOptions() {
+  const sel = $('new-user-role');
+  if (!sel) return;
+  const global = isGlobalAdmin(currentUser);
+  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'assembler'] : ['measurer', 'installer', 'assembler'];
+  const prev = sel.value;
+  const roles = allowed.filter(r => !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
+  sel.innerHTML = roles.map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
+  if (roles.includes(prev)) sel.value = prev;
+}
+async function createUserFromForm() {
+  showAuthError('new-user-error', '');
+  const name = $('new-user-name').value.trim();
+  const email = $('new-user-email').value.trim();
+  const pass = $('new-user-pass').value;
+  const role = $('new-user-role').value;
+  const phone = $('new-user-phone').value.trim();
+  const org = $('new-user-org').value.trim();
+  if (!isAdmin(currentUser)) return showAuthError('new-user-error', 'Недостаточно прав.');
+  if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
+  if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
+  if (pass.length < 4) return showAuthError('new-user-error', 'Пароль — не менее 4 символов.');
+  const allowed = isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'assembler'] : ['measurer', 'installer', 'assembler'];
+  if (!allowed.includes(role)) return showAuthError('new-user-error', 'Выберите роль.');
+  if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
+  const created = await createUser({ email, password: pass, name, role, phone, org, ownerId: currentUser.id, parentId: currentUser.id });
+  if (created.role === 'owner' || created.role === 'superowner' || created.role === 'superadmin') { created.ownerId = created.id; saveDb(); }
+  $('new-user-name').value = ''; $('new-user-email').value = ''; $('new-user-pass').value = '';
+  $('new-user-phone').value = ''; $('new-user-org').value = '';
+  renderUsers(); toast('Пользователь создан');
+}
+
+/* ============ Профиль и настройки ============ */
+function refreshHeaderUser() {
+  if (!currentUser) return;
+  const parts = [currentUser.name || currentUser.email, currentUser.org || ''].filter(Boolean);
+  $('header-user').textContent = parts.join(' · ') || 'Рабочее приложение';
+}
+function renderProfile() {
+  if (!currentUser) return;
+  const u = currentUser;
+  $('profile-email-line').textContent = 'E-mail: ' + (u.email || '');
+  $('profile-name').value = u.name || '';
+  $('profile-phone').value = u.phone || '';
+  $('profile-org').value = u.org || '';
+  const admin = isAdmin(u);
+  const canEditCompany = admin || u.role === 'dealer';
+  $('markup-card').hidden = u.role === 'measurer' || u.role === 'assembler' || u.role === 'installer';
+  $('profile-markup').value = Number(u.markup) || 0;
+  $('owner-company-card').hidden = !canEditCompany;
+  $('company-city-field').hidden = u.role !== 'dealer';
+  $('company-card-hint').textContent = u.role === 'dealer'
+    ? 'Ваши реквизиты — попадут в ваши КП и договоры.'
+    : 'Используются в КП и договорах ваших замерщиков.';
+  if (canEditCompany) {
+    const c = requisitesForUser(u);
+    $('company-name').value = c.name || '';
+    $('company-legal').value = c.legal || '';
+    $('company-inn').value = c.inn || '';
+    $('company-ogrn').value = c.ogrn || '';
+    $('company-address').value = c.address || '';
+    $('company-city').value = u.role === 'dealer' ? (c.city || '') : '';
+    $('company-phone').value = c.phone || '';
+    $('company-email').value = c.email || '';
+    $('company-bank').value = c.bank || '';
+  }
+  $('app-pin-new').value = '';
+  const pinSet = hasAppPin(u);
+  $('app-lock-status').textContent = pinSet
+    ? 'Код установлен — при входе в приложение будет запрашиваться 4-значный код.'
+    : 'Код не установлен — вход в приложение без дополнительного кода.';
+  $('remove-app-pin-btn').hidden = !pinSet;
+  refreshBiometricUI();
+}
+function saveProfile() {
+  if (!currentUser) return;
+  currentUser.name = $('profile-name').value.trim();
+  currentUser.phone = $('profile-phone').value.trim();
+  currentUser.org = $('profile-org').value.trim();
+  saveDb();
+  refreshHeaderUser();
+  renderProfile();
+  toast('Сохранено');
+}
+function saveMarkup() {
+  if (!currentUser || ['measurer','installer','assembler'].includes(currentUser.role)) return;
+  currentUser.markup = Number($('profile-markup').value) || 0;
+  saveDb();
+  renderPrice();
+  toast('Наценка сохранена');
+}
+function saveCompany() {
+  if (!currentUser) return;
+  const isDealer = currentUser.role === 'dealer';
+  if (!isAdmin(currentUser) && !isDealer) return;
+  const c = {
+    name: $('company-name').value.trim(),
+    legal: $('company-legal').value.trim(),
+    inn: $('company-inn').value.trim(),
+    ogrn: $('company-ogrn').value.trim(),
+    address: $('company-address').value.trim(),
+    city: isDealer ? $('company-city').value.trim() : '',
+    phone: $('company-phone').value.trim(),
+    email: $('company-email').value.trim(),
+    bank: $('company-bank').value.trim(),
+  };
+  if (isDealer) {
+    currentUser.requisites = c;
+  } else {
+    db.settings.company = c;
+  }
+  saveDb();
+  refreshHeaderUser();
+  toast(isDealer ? 'Ваши реквизиты сохранены' : 'Реквизиты сохранены');
+}
+async function saveAppPin() {
+  if (!currentUser) return;
+  const pin = appPinDigits($('app-pin-new').value);
+  if (pin.length !== 4) { alert('Код должен состоять из 4 цифр.'); return; }
+  currentUser.appPinSalt = makeSalt();
+  currentUser.appPinHash = await hashPassword(pin, currentUser.appPinSalt);
+  saveDb();
+  $('app-pin-new').value = '';
+  renderProfile();
+  toast('Код приложения сохранён');
+}
+function removeAppPin() {
+  if (!currentUser) return;
+  if (!hasAppPin(currentUser) && !currentUser.biometricCredential) return;
+  if (!confirm('Удалить код приложения и отключить вход по биометрии?')) return;
+  delete currentUser.appPinSalt;
+  delete currentUser.appPinHash;
+  delete currentUser.biometricCredential;
+  saveDb();
+  renderProfile();
+  toast('Код приложения удалён');
+}
+async function refreshBiometricUI() {
+  if (!currentUser) return;
+  const u = currentUser;
+  const btn = $('biometric-btn');
+  const status = $('biometric-status');
+  if (!hasAppPin(u)) {
+    btn.disabled = true;
+    btn.textContent = 'Включить вход по биометрии';
+    status.textContent = 'Сначала установите 4-значный код приложения.';
+    return;
+  }
+  if (u.biometricCredential) {
+    btn.disabled = false;
+    btn.textContent = 'Отключить вход по биометрии';
+    status.textContent = 'Включён вход по отпечатку / Face ID на этом устройстве.';
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Включить вход по биометрии';
+  status.textContent = 'Проверяем доступность биометрии…';
+  const ok = await biometricAvailable();
+  if (!currentUser || currentUser.id !== u.id) return;
+  btn.disabled = !ok;
+  status.textContent = ok
+    ? 'Можно включить вход по отпечатку / Face ID на этом устройстве.'
+    : 'Биометрия недоступна в этом браузере или не настроена на устройстве. Останется вход по коду.';
+}
+async function toggleBiometric() {
+  if (!currentUser) return;
+  if (!hasAppPin(currentUser)) { alert('Сначала установите 4-значный код приложения.'); return; }
+  if (currentUser.biometricCredential) {
+    if (!confirm('Отключить вход по биометрии на этом устройстве?')) return;
+    delete currentUser.biometricCredential;
+    saveDb();
+    renderProfile();
+    toast('Вход по биометрии отключён');
+    return;
+  }
+  authPromptBusy = true;
+  try {
+    const credential = await registerBiometric(currentUser);
+    currentUser.biometricCredential = credential;
+    saveDb();
+    renderProfile();
+    toast('Вход по биометрии включён');
+  } catch (e) {
+    if (e && e.name === 'NotAllowedError') toast('Настройка биометрии отменена');
+    else alert('Не удалось включить вход по биометрии: ' + (e && e.message ? e.message : e));
+  } finally {
+    authPromptBusy = false;
+  }
+}
+async function changePassword() {
+  if (!currentUser) return;
+  const p = $('new-password').value;
+  if (p.length < 4) { alert('Пароль должен быть не менее 4 символов.'); return; }
+  currentUser.salt = makeSalt();
+  currentUser.passHash = await hashPassword(p, currentUser.salt);
+  saveDb();
+  $('new-password').value = '';
+  toast('Пароль изменён');
+}
+function logout() {
+  currentUser = null;
+  clearSession();
+  showLoginScreen();
+}
+
+/* ============ Навигация ============ */
+function switchTab(tabId) {
+  if (!currentUser) return;
+  if (isAssembler(currentUser) && ['config', 'cart', 'users'].includes(tabId)) tabId = 'orders';
+  if (tabId === 'users' && !isAdmin(currentUser)) return;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.tab-pane').forEach(s => { s.hidden = s.id !== 'tab-' + tabId; });
+  if (tabId === 'orders') renderOrders();
+  if (tabId === 'cart') renderCart();
+  if (tabId === 'profile') renderProfile();
+  if (tabId === 'users') renderUsers();
+  if (tabId === 'config') renderPrice();
+}
+
+/* ============ Вход в приложение ============ */
+function enterApp(user) {
+  currentUser = user; pendingUser = null;
+  $('app-lock-card').hidden = true; $('lock').style.display = 'none';
+  $('appbar').hidden = false; $('tabs').hidden = false; $('main').hidden = false;
+  const asm = isAssembler(user);
+  $('tab-users-btn').hidden = !isAdmin(user);
+  document.querySelectorAll('#tabs button[data-tab]').forEach(b => {
+    if (b.dataset.tab === 'config' || b.dataset.tab === 'cart') b.hidden = asm;
+    if (b.dataset.tab === 'users') b.hidden = !isAdmin(user) || asm;
+  });
+  refreshHeaderUser();
+  state.cat = 'mosquito'; state.variantIdx = 0; state.fabricIdx = 0;
+  state.profileColorIdx = 0; state.fabricColor = 'Белый'; state.direction = 'left';
+  state.handle = HANDLE_OPTIONS[0].value; state.width = 0; state.height = 0;
+  ordersTab = asm ? 'assembly' : 'orders';
+  montageEditing = false;
+  const restored = restoreDraft();
+  renderCategoryChips();
+  initCategory();
+  renderProfile(); renderCart(); renderOrders(); updateCartBadge();
+  if (restored) toast('Черновик восстановлен');
+  switchTab(asm ? 'orders' : 'config');
+}
+
+/* ============ Привязка событий ============ */
+function bindApp() {
+  if (appBound) return;
+  appBound = true;
+
+  $('setup-btn').addEventListener('click', handleSetup);
+  $('setup-pass2').addEventListener('keydown', e => { if (e.key === 'Enter') handleSetup(); });
+  $('login-btn').addEventListener('click', handleLogin);
+  $('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') handleLogin(); });
+
+  $('app-lock-submit-btn').addEventListener('click', unlockWithPin);
+  $('app-lock-pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlockWithPin(); });
+  $('app-lock-pin').addEventListener('input', () => {
+    const el = $('app-lock-pin');
+    const v = appPinDigits(el.value);
+    if (el.value !== v) el.value = v;
+  });
+  $('app-lock-bio-btn').addEventListener('click', () => unlockWithBiometric(false));
+  $('app-lock-password-btn').addEventListener('click', useAccountPasswordForLock);
+  $('save-app-pin-btn').addEventListener('click', saveAppPin);
+  $('remove-app-pin-btn').addEventListener('click', removeAppPin);
+  $('app-pin-new').addEventListener('input', () => {
+    const el = $('app-pin-new');
+    const v = appPinDigits(el.value);
+    if (el.value !== v) el.value = v;
+  });
+  $('app-pin-new').addEventListener('keydown', e => { if (e.key === 'Enter') saveAppPin(); });
+  $('biometric-btn').addEventListener('click', toggleBiometric);
+
+  $('tabs').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-tab]');
+    if (btn) switchTab(btn.dataset.tab);
+  });
+  $('add-cart-btn').addEventListener('click', addToCart);
+  $('orders-subtabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-orders-tab]');
+    if (!b) return;
+    ordersTab = b.dataset.ordersTab;
+    renderOrders();
+  });
+  $('orders-report-print').addEventListener('click', printOrdersReport);
+  $('orders-report-csv').addEventListener('click', downloadOrdersCsv);
+  $('montage-save-btn').addEventListener('click', saveMontage);
+  $('montage-input').addEventListener('keydown', e => { if (e.key === 'Enter') saveMontage(); });
+  $('montage-edit-btn').addEventListener('click', () => {
+    montageEditing = true;
+    renderMontageCard();
+    const el = $('montage-input');
+    if (el) { el.focus(); if (el.select) el.select(); }
+  });
+
+  $('width-input').addEventListener('input', () => {
+    const raw = $('width-input').value.trim();
+    const v = raw === '' ? NaN : Number(raw);
+    state.width = Number.isFinite(v) ? v : NaN;
+    renderPrice();
+  });
+  $('height-input').addEventListener('input', () => {
+    const raw = $('height-input').value.trim();
+    const v = raw === '' ? NaN : Number(raw);
+    state.height = Number.isFinite(v) ? v : NaN;
+    renderPrice();
+  });
+
+  const clientMap = { 'client-name': 'name', 'client-phone': 'phone', 'client-address': 'address', 'client-comment': 'comment' };
+  Object.keys(clientMap).forEach(id => {
+    $(id).addEventListener('input', () => {
+      if (!currentUser) return;
+      const cl = getCartClient();
+      cl[clientMap[id]] = $(id).value;
+      db.cartClients[currentUser.id] = cl;
+      saveDb();
+    });
+  });
+
+  $('make-kp-btn').addEventListener('click', () => showCartDoc('kp'));
+  $('make-contract-btn').addEventListener('click', () => showCartDoc('contract'));
+  $('send-order-btn').addEventListener('click', submitOrder);
+  $('clear-cart-btn').addEventListener('click', () => {
+    if (!currentUser || !getCart().length) return;
+    if (!confirm('Очистить корзину?')) return;
+    setCart([]);
+    renderCart();
+    updateCartBadge();
+  });
+
+  $('doc-print-btn').addEventListener('click', () => { consumeContractNumber(); window.print(); });
+  $('doc-download-btn').addEventListener('click', downloadDoc);
+  $('doc-close-btn').addEventListener('click', closeDocModal);
+
+  $('create-user-btn').addEventListener('click', createUserFromForm);
+  $('save-profile-btn').addEventListener('click', saveProfile);
+  $('save-markup-btn').addEventListener('click', saveMarkup);
+  $('save-company-btn').addEventListener('click', saveCompany);
+  $('change-password-btn').addEventListener('click', changePassword);
+  $('logout-btn').addEventListener('click', logout);
+}
+function syncInputs() {
+  $('width-input').value = Number.isFinite(state.width) ? String(state.width) : '0';
+  $('height-input').value = Number.isFinite(state.height) ? String(state.height) : '0';
+  renderPrice();
+}
+
+async function loadLogoDataUrl() {
+  try {
+    const r = await fetch('logo.jpg');
+    if (!r.ok) return;
+    const blob = await r.blob();
+    logoDataUrl = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.onerror = rej;
+      fr.readAsDataURL(blob);
+    });
+  } catch (e) { /* остаётся относительный путь */ }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  loadDb();
+  bindApp();
+  loadLogoDataUrl();
+  const user = restoreSession();
+  if (user) {
+    if (hasAppPin(user)) showAppLock(user);
+    else enterApp(user);
+  } else showLoginScreen();
+
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const wasHidden = hiddenAt;
+    hiddenAt = 0;
+    if (currentUser && !authPromptBusy && wasHidden && Date.now() - wasHidden > 500 && hasAppPin(currentUser)) {
+      showAppLock(currentUser);
+    }
+  });
+});
+</script>
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  let waitingWorker = null;
+  const banner = document.getElementById('update-banner');
+  const btn = document.getElementById('update-app-btn');
+  function showUpdate(worker) {
+    waitingWorker = worker;
+    if (banner) banner.hidden = false;
+  }
+  if (btn) btn.addEventListener('click', function () {
+    if (waitingWorker) waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    else window.location.reload();
+  });
+  window.addEventListener('load', async function () {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      if (reg.waiting) showUpdate(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', function () {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate(nw);
+        });
+      });
+      const checkUpdate = function () { reg.update().catch(function () {}); };
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkUpdate(); });
+      window.addEventListener('online', checkUpdate);
+      setInterval(checkUpdate, 60 * 60 * 1000);
+    } catch (e) { console.warn('SW registration failed:', e); }
+  });
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+})();
+</script>
+</body>
+</html>

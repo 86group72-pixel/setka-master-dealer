@@ -1,0 +1,58 @@
+.vbox{width:100%;height:100%;position:relative;overflow:hidden;border-radius:16px;isolation:isolate;background:#e6e2d9 url(2ccc.jpg) center/100% 100% no-repeat;margin-bottom:8px}
+.vbox.mansard{background-image:url(89b9.jpg)}
+.vbox .opening{position:absolute;background:#bbc7c5 url(7c7d.jpg) center/cover no-repeat;box-shadow:0 0 0 4px #f1eee6,0 0 0 5px #c5bcae,3px 6px 13px #32251361,inset 0 0 12px #24201c66}
+.vbox .opening:before{content:'';position:absolute;inset:0;box-shadow:inset 4px 6px 12px #1e202446;pointer-events:none}
+.vbox .opening:after{content:'';position:absolute;left:-9%;width:118%;bottom:-10px;height:7px;background:linear-gradient(#fff 45%,#dfdcd5 50%,#b4afa7);box-shadow:0 6px 8px #46362e59;transform:perspective(70px) rotateX(23deg)}
+.vbox.partition .opening{background-image:url(c3c9.jpg);box-shadow:0 0 0 4px #e8dfd3,0 1px 9px #30241b66}
+.vbox.partition .opening:after,.vbox.mansard .opening:after{display:none}
+.vbox.mansard .opening{background-position:center top;background-size:cover;box-shadow:0 0 0 5px #f1e7d4,0 0 0 9px #b58b60,0 0 0 11px #e6ba89,0 7px 13px #38251099;transform:perspective(690px) rotateX(-24deg)}
+.vbox .pane{position:absolute;inset:0;pointer-events:none}
+.vbox:not(.partition):not(.curtain) .pane{box-shadow:0 0 0 1px #999,inset 0 0 0 3px #efefed,inset 0 0 0 4px #787873}
+.vbox .opening canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.vbox.inspect{background:radial-gradient(ellipse at 42% 42%,#fafbf9,#c8d1d1)}
+.vbox.inspect .opening{inset:0!important;width:100%!important;height:100%!important;transform:none;box-shadow:none;background:none}
+.vbox.inspect .opening:before,.vbox.inspect .opening:after,.vbox.inspect .pane{display:none}
+.vbox.inspect .opening canvas{pointer-events:auto;cursor:grab}
+.vbox button{border:1px solid #fff9;border-radius:22px;color:#234345;background:#fffffff2;box-shadow:0 2px 9px #172e3226;padding:7px 11px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap;line-height:1.15}
+.vbox button:hover,.vbox .v360{background:#23494a;color:white}
+.vbox .v360{position:absolute;top:10px;right:10px;font-size:14px;padding:8px 13px}
+.vbox .size{position:absolute;bottom:9px;left:10px;font-size:12px;padding:5px 9px;background:#fffE;color:#354849;border-radius:12px}
+.vbox .tools3{position:absolute;bottom:7px;left:4px;right:4px;display:flex;justify-content:center;flex-wrap:wrap;gap:4px}
+.vbox:not(.inspect) .tools3,.vbox.inspect .size{display:none}
+.vbox .zoom3{position:absolute;top:10px;left:10px;display:flex;gap:4px}
+.vbox:not(.inspect) .zoom3{display:none}
+.vbox .zoom3 button{font-size:16px;min-width:32px;padding:6px}
+@media(max-width:540px){.vbox .tools3 button{font-size:11px;padding:6px 8px}.vbox .size{font-size:10px}.vbox .v360{font-size:12px;padding:7px 10px}}
+.vbox.mansard:not(.inspect) .opening{background-image:url(roof-sky.jpg);background-position:50% 70%;box-shadow:0 0 0 4px #f4ede0,0 0 0 7px #c38d54,0 0 0 9px #f4ce98,0 6px 0 9px #93663c,0 12px 18px #30190c96}
+.vbox.mansard:not(.inspect) .pane{box-shadow:inset 0 9px 0 #e7d7bd,inset 0 -7px 0 #b59777,inset 7px 0 0 #dac0a0,inset -7px 0 0 #fcf2de,inset 0 0 18px 9px #39290d42}
+.vbox:not(.partition,.mansard,.inspect) .opening{box-shadow:0 0 0 2px #fefefe,0 0 0 3px #a8a59f,0 0 0 7px #eeeae2,0 0 0 8px #fffdf6,-3px -4px 0 9px #c7bfb1,2px 6px 12px 5px #3927124a}
+.vbox:not(.partition,.mansard,.inspect) .opening:after{bottom:-14px;height:9px}
+.vbox:not(.partition,.inspect) .pane{background:linear-gradient(121deg,#e1f4ff20,transparent 58%,#fff2)}
+.vbox.inspect{background:radial-gradient(ellipse at 42% 42%,#edf1ee,#a8b8b9)}
+.vbox.inspect .opening{background:none!important}
+@media(max-width:540px){.vbox .tools3{max-width:305px;margin:auto}.vbox .tools3 button{padding:6px 7px}}
+
+/* Явная тёмная тема: не даём WebView MAX (Force Dark) затемнять раму, подоконник и декоративные слои */
+@media (prefers-color-scheme: dark){
+  .vbox{background-color:#e6e2d9;background-image:url(2ccc.jpg)}
+  .vbox.mansard{background-image:url(89b9.jpg)}
+  .vbox .opening{background-color:#bbc7c5;background-image:url(7c7d.jpg);box-shadow:0 0 0 4px #f1eee6,0 0 0 5px #c5bcae,3px 6px 13px #32251361,inset 0 0 12px #24201c66;forced-color-adjust:none}
+  .vbox .opening:before{box-shadow:inset 4px 6px 12px #1e202446}
+  .vbox .opening:after{background:linear-gradient(#fff 45%,#dfdcd5 50%,#b4afa7);box-shadow:0 6px 8px #46362e59}
+  .vbox.partition .opening{background-image:url(c3c9.jpg);box-shadow:0 0 0 4px #e8dfd3,0 1px 9px #30241b66}
+  .vbox.mansard .opening{background-position:center top;background-size:cover;box-shadow:0 0 0 5px #f1e7d4,0 0 0 9px #b58b60,0 0 0 11px #e6ba89,0 7px 13px #38251099;transform:perspective(690px) rotateX(-24deg)}
+  .vbox .pane{forced-color-adjust:none}
+  .vbox:not(.partition):not(.curtain) .pane{box-shadow:0 0 0 1px #999,inset 0 0 0 3px #efefed,inset 0 0 0 4px #787873}
+  .vbox.inspect{background:radial-gradient(ellipse at 42% 42%,#edf1ee,#a8b8b9)}
+  .vbox.inspect .opening{background:none!important;box-shadow:none!important}
+  .vbox.inspect .opening:before,.vbox.inspect .opening:after,.vbox.inspect .pane{display:none}
+  .vbox button{border-color:#fff9;color:#234345;background:#fffffff2;box-shadow:0 2px 9px #172e3226}
+  .vbox button:hover,.vbox .v360{background:#23494a;color:white}
+  .vbox .size{background:#ffffffee;color:#354849}
+  .vbox.mansard:not(.inspect) .opening{background-image:url(roof-sky.jpg);background-position:50% 70%;box-shadow:0 0 0 4px #f4ede0,0 0 0 7px #c38d54,0 0 0 9px #f4ce98,0 6px 0 9px #93663c,0 12px 18px #30190c96}
+  .vbox.mansard:not(.inspect) .pane{box-shadow:inset 0 9px 0 #e7d7bd,inset 0 -7px 0 #b59777,inset 7px 0 0 #dac0a0,inset -7px 0 0 #fcf2de,inset 0 0 18px 9px #39290d42}
+  .vbox:not(.partition,.mansard,.inspect) .opening{box-shadow:0 0 0 2px #fefefe,0 0 0 3px #a8a59f,0 0 0 7px #eeeae2,0 0 0 8px #fffdf6,-3px -4px 0 9px #c7bfb1,2px 6px 12px 5px #3927124a}
+  .vbox:not(.partition,.mansard,.inspect) .opening:after{bottom:-14px;height:9px}
+  .vbox:not(.partition,.inspect) .pane{background:linear-gradient(121deg,#e1f4ff20,transparent 58%,#fff2)}
+  .vbox.inspect .opening{background:none!important}
+}
