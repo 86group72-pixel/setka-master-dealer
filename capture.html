@@ -54,13 +54,11 @@
     await wait(550);
     const canvas = box.querySelector('canvas');
     if (!canvas) throw new Error('canvas не найден');
-    const rotate = (state.cat === 'mesh' || state.cat === 'partition') && (state.direction === 'up' || state.direction === 'down')
-      ? (state.direction === 'up' ? -90 : 90) : 0;
-    const front = grab(canvas, rotate);
+    const front = grab(canvas, 0);
     const backBtn = box.querySelector('.tools3 [data-act="back"]');
     if (backBtn) backBtn.click();
     await wait(550);
-    const back = grab(canvas, rotate);
+    const back = grab(canvas, 0);
     return { front, back };
   };
 })();
