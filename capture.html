@@ -14,7 +14,7 @@
 <script>
 (function () {
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  function grab(src) {
+  function grab(src, deg) {
     const out = document.createElement('canvas');
     out.width = 560; out.height = 460;
     const ctx = out.getContext('2d');
@@ -23,9 +23,19 @@
     g.addColorStop(1, '#e1e5e2');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, out.width, out.height);
-    const scale = Math.min((out.width - 16) / src.width, (out.height - 16) / src.height);
-    const w = src.width * scale, h = src.height * scale;
-    ctx.drawImage(src, (out.width - w) / 2, (out.height - h) / 2, w, h);
+    if (deg) {
+      ctx.save();
+      ctx.translate(out.width / 2, out.height / 2);
+      ctx.rotate(deg * Math.PI / 180);
+      const scale = Math.min((out.width - 16) / src.height, (out.height - 16) / src.width);
+      const w = src.width * scale, h = src.height * scale;
+      ctx.drawImage(src, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    } else {
+      const scale = Math.min((out.width - 16) / src.width, (out.height - 16) / src.height);
+      const w = src.width * scale, h = src.height * scale;
+      ctx.drawImage(src, (out.width - w) / 2, (out.height - h) / 2, w, h);
+    }
     return out.toDataURL('image/jpeg', 0.84);
   }
   window.captureViews = async function (state, profileHex, fabricHex) {
@@ -44,11 +54,13 @@
     await wait(550);
     const canvas = box.querySelector('canvas');
     if (!canvas) throw new Error('canvas не найден');
-    const front = grab(canvas);
+    const rotate = (state.cat === 'mesh' || state.cat === 'partition') && (state.direction === 'up' || state.direction === 'down')
+      ? (state.direction === 'up' ? -90 : 90) : 0;
+    const front = grab(canvas, rotate);
     const backBtn = box.querySelector('.tools3 [data-act="back"]');
     if (backBtn) backBtn.click();
     await wait(550);
-    const back = grab(canvas);
+    const back = grab(canvas, rotate);
     return { front, back };
   };
 })();

@@ -271,10 +271,6 @@
     .notif-item.unread { background: #3E3020; }
   }
 </style>
-<style>
-.update-banner { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 300; background: #0B4E9B; color: #fff; padding: 10px 12px 10px 16px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; max-width: 92%; }
-.update-banner button { border: none; border-radius: 10px; padding: 8px 14px; background: #F57C00; color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; }
-</style>
 <style id="extra-ui">
   .subtabs { display:flex; gap:8px; margin-top:12px; }
   .subtabs button { flex:1; background:#eef3fa; color:var(--blue); border-radius:12px; padding:9px 10px; font-weight:800; font-size:13px; }
@@ -535,7 +531,7 @@
   </section>
 
   <section id="tab-profile" class="tab-pane" hidden>
-    <div class="card">
+    <div class="card" id="profile-card">
       <h2>Профиль</h2>
       <div class="hint" id="profile-email-line" style="margin-bottom:10px;"></div>
       <div class="field"><label for="profile-name">ФИО</label><input type="text" id="profile-name" autocomplete="off"></div>
@@ -564,6 +560,24 @@
       <div class="field"><label for="company-email">E-mail</label><input type="email" id="company-email" autocomplete="off"></div>
       <div class="field"><label for="company-bank">Банковские реквизиты</label><input type="text" id="company-bank" autocomplete="off"></div>
       <button class="btn small" id="save-company-btn">Сохранить реквизиты</button>
+    </div>
+
+    <div class="card" id="partner-company-card" hidden>
+      <h2>Реквизиты партнёра</h2>
+      <div class="hint" style="margin-bottom:10px;">Используются в КП и договорах вашей ветки. Логотип и название «СеткаМастер» остаются.</div>
+      <div class="field"><label for="partner-legal">ФИО</label><input type="text" id="partner-legal" autocomplete="off"></div>
+      <div class="field"><label for="partner-phone">Телефон</label><input type="tel" id="partner-phone" autocomplete="off"></div>
+      <div class="field"><label for="partner-address">Адрес</label><input type="text" id="partner-address" autocomplete="off"></div>
+      <button class="btn small" id="save-partner-btn">Сохранить реквизиты</button>
+    </div>
+
+    <div class="card" id="dealer-company-card" hidden>
+      <h2>Мои данные</h2>
+      <div class="hint" style="margin-bottom:10px;">Используются в ваших КП и договорах.</div>
+      <div class="field"><label for="dealer-name">ФИО</label><input type="text" id="dealer-name" autocomplete="off"></div>
+      <div class="field"><label for="dealer-phone">Телефон</label><input type="tel" id="dealer-phone" autocomplete="off"></div>
+      <div class="field"><label for="dealer-address">Адрес</label><input type="text" id="dealer-address" autocomplete="off"></div>
+      <button class="btn small" id="save-dealer-btn">Сохранить данные</button>
     </div>
 
     <div class="card">
@@ -599,6 +613,7 @@
 </div>
 
 <div id="toast" class="toast" hidden></div>
+
 <div id="update-banner" class="update-banner" hidden>
   <span>Доступна новая версия</span>
   <button id="update-app-btn" type="button">Обновить</button>
@@ -648,7 +663,7 @@ const CATS = [
     ],
   },
   {
-    id: 'curtain', name: 'Жалюзи плиссе', title: 'Жалюзи плиссе', priceMode: 'pricebook',
+    id: 'curtain', name: 'Жалюзи гофре', title: 'Жалюзи гофре', priceMode: 'pricebook',
     pb: 'jaluzi',
     bounds: { wMin: 200, wMax: 1800, hMin: 200, hMax: 2500 },
     profileColors: [
@@ -665,7 +680,7 @@ const CATS = [
     ],
   },
   {
-    id: 'partition', name: 'Перегородка плиссе', title: 'Перегородка плиссе', priceMode: 'pricebook',
+    id: 'partition', name: 'Перегородка гофре', title: 'Перегородка гофре', priceMode: 'pricebook',
     pb: 'peregorodka',
     bounds: { wMin: 250, wMax: 2700, hMin: 250, hMax: 3000 },
     profileColors: [
@@ -694,7 +709,7 @@ const CATS = [
     fabricColors: ['Белый', 'Песочный', 'Светло-серый', 'Тёмно-серый', 'Синий'],
     variantLabel: 'Вариант',
     variants: [
-      { name: 'Жалюзи плиссе', slot: 0 },
+      { name: 'Жалюзи гофре', slot: 0 },
       { name: 'Москитная сетка', slot: 1 },
       { name: 'Жалюзи + сетка (2 в 1)', slot: 2 },
     ],
@@ -964,8 +979,13 @@ function loadDb() {
         }
       }
       let hierarchyFixed = false;
+      const superOwnerUser = db.users.find(u => u.role === 'superowner');
       db.users.forEach(u => {
-        if ((u.role === 'superowner' || u.role === 'superadmin') && u.ownerId !== u.id) { u.ownerId = u.id; hierarchyFixed = true; }
+        if (u.role === 'superowner' && u.ownerId !== u.id) { u.ownerId = u.id; hierarchyFixed = true; }
+        if (u.role === 'superadmin') {
+          const targetOwnerId = superOwnerUser ? superOwnerUser.id : u.id;
+          if (u.ownerId !== targetOwnerId) { u.ownerId = targetOwnerId; hierarchyFixed = true; }
+        }
       });
       db.users.forEach(u => {
         if (!u.parentId) return;
@@ -1303,22 +1323,56 @@ function restoreSession() {
   } catch (e) { return null; }
 }
 function companyInfo() { return db.settings.company || DEFAULT_COMPANY; }
+function brandCompanyName() {
+  const n = String((companyInfo() && companyInfo().name) || DEFAULT_COMPANY.name || '«СеткаМастер»').trim();
+  return n || '«СеткаМастер»';
+}
+function globalRequisites() {
+  return { ...DEFAULT_COMPANY, ...companyInfo() };
+}
+function partnerRequisitesFor(user) {
+  const base = globalRequisites();
+  const r = (user && user.requisites) || {};
+  return {
+    name: brandCompanyName(),
+    legal: String((user && user.name) || r.legal || '').trim(),
+    inn: '',
+    ogrn: '',
+    address: String(r.address || (user && user.org) || base.address || '').trim(),
+    city: String(r.city || '').trim(),
+    phone: String((user && user.phone) || r.phone || base.phone || '').trim(),
+    email: String((user && user.email) || r.email || base.email || '').trim(),
+    bank: '',
+  };
+}
+function dealerRequisitesFor(user) {
+  const r = (user && user.requisites) || {};
+  return {
+    name: String((user && user.name) || r.name || '').trim(),
+    legal: String((user && user.name) || r.legal || '').trim(),
+    inn: '',
+    ogrn: '',
+    address: String(r.address || '').trim(),
+    city: String(r.city || '').trim(),
+    phone: String((user && user.phone) || r.phone || '').trim(),
+    email: String((user && user.email) || r.email || '').trim(),
+    bank: '',
+  };
+}
 function requisitesForUser(user) {
-  if (user && user.role === 'dealer') {
-    const r = user.requisites || {};
-    return {
-      name: r.name || user.org || user.name || user.email || 'Дилер',
-      legal: r.legal || '',
-      inn: r.inn || '',
-      ogrn: r.ogrn || '',
-      address: r.address || '',
-      city: r.city || '',
-      phone: r.phone || user.phone || '',
-      email: r.email || user.email || '',
-      bank: r.bank || '',
-    };
-  }
-  return companyInfo();
+  if (!user) return globalRequisites();
+  if (user.role === 'dealer') return dealerRequisitesFor(user);
+  if (user.role === 'owner') return partnerRequisitesFor(user);
+  if (user.role === 'superadmin' || user.role === 'superowner') return globalRequisites();
+  const branchId = userOwnerId(user);
+  const branch = branchId && db ? db.users.find(u => u.id === branchId) : null;
+  if (branch && branch.role === 'owner') return partnerRequisitesFor(branch);
+  if (branch && branch.role === 'dealer') return dealerRequisitesFor(branch);
+  return globalRequisites();
+}
+function organizationLineForUser(user) {
+  const c = requisitesForUser(user);
+  return [brandCompanyName(), c.address, c.phone].filter(Boolean).join(', ');
 }
 
 /* ============ Авторизация ============ */
@@ -1347,6 +1401,7 @@ function showLoginScreen(prefillEmail) {
   stopNotificationsRealtime();
   pendingUser = null;
   currentUser = null;
+  draftTrackingReady = false;
   $('lock').style.display = 'flex';
   $('appbar').hidden = true;
   $('tabs').hidden = true;
@@ -1962,15 +2017,87 @@ function validateDimensions() {
 
 /* ============ Черновики ============ */
 let draftSaveTimer = null;
+let draftTrackingReady = false;
+const DRAFT_VISITS_KEY = 'sm-draft-visits-v1';
 function currentDraftSnapshot() {
   return { cat: state.cat, variantIdx: state.variantIdx, fabricIdx: state.fabricIdx, profileColorIdx: state.profileColorIdx, fabricColor: state.fabricColor, direction: state.direction, handle: state.handle, lowerThreshold: !!state.lowerThreshold, width: state.width, height: state.height };
 }
-function saveDraft() {
+function draftSignature(d) {
+  if (!d) return '';
+  const { updatedAt, ...rest } = d;
+  return JSON.stringify(rest);
+}
+function readDraftVisits() {
+  try {
+    const raw = localStorage.getItem(DRAFT_VISITS_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === 'object' ? obj : {};
+  } catch (e) { return {}; }
+}
+function writeDraftVisits(map) {
+  try { localStorage.setItem(DRAFT_VISITS_KEY, JSON.stringify(map || {})); } catch (e) {}
+}
+function resetDraftStateToDefault() {
+  state.cat = 'mosquito'; state.variantIdx = 0; state.fabricIdx = 0;
+  state.profileColorIdx = 0; state.fabricColor = 'Белый'; state.direction = 'left';
+  state.handle = HANDLE_OPTIONS[0].value; state.lowerThreshold = false; state.width = 0; state.height = 0;
+}
+function resetDraftVisitState(uid = currentUser && currentUser.id) {
+  if (!uid) return;
+  const map = readDraftVisits();
+  delete map[uid];
+  writeDraftVisits(map);
+}
+function clearCurrentDraft(options = {}) {
   if (!currentUser || !db) return;
   if (!db.drafts || typeof db.drafts !== 'object') db.drafts = {};
-  db.drafts[currentUser.id] = { ...currentDraftSnapshot(), updatedAt: new Date().toISOString() };
+  delete db.drafts[currentUser.id];
+  resetDraftVisitState(currentUser.id);
   saveDb();
   syncUserState();
+  if (options.resetState) {
+    resetDraftStateToDefault();
+    renderCategoryChips();
+    initCategory();
+  }
+}
+function prepareDraftVisit() {
+  if (!currentUser || !db || !db.drafts) return false;
+  const uid = currentUser.id;
+  const d = db.drafts[uid];
+  if (!d) { resetDraftVisitState(uid); return false; }
+  const sig = draftSignature(d);
+  const map = readDraftVisits();
+  let rec = map[uid];
+  let count;
+  if (!rec || rec.sig !== sig || rec.touched) count = 1;
+  else count = Math.max(0, Number(rec.count) || 0) + 1;
+  if (count >= 4) {
+    delete db.drafts[uid];
+    delete map[uid];
+    writeDraftVisits(map);
+    saveDb();
+    syncUserState();
+    return false;
+  }
+  map[uid] = { sig, count, touched: false };
+  writeDraftVisits(map);
+  return true;
+}
+function saveDraft() {
+  if (!currentUser || !db || !draftTrackingReady) return;
+  if (!db.drafts || typeof db.drafts !== 'object') db.drafts = {};
+  const uid = currentUser.id;
+  const oldSig = draftSignature(db.drafts[uid]);
+  const snap = currentDraftSnapshot();
+  const newSig = JSON.stringify(snap);
+  if (newSig === oldSig) return;
+  db.drafts[uid] = { ...snap, updatedAt: new Date().toISOString() };
+  saveDb();
+  syncUserState();
+  const map = readDraftVisits();
+  map[uid] = { sig: newSig, count: 0, touched: true };
+  writeDraftVisits(map);
 }
 function restoreDraft() {
   if (!currentUser || !db || !db.drafts) return false;
@@ -1993,7 +2120,11 @@ function restoreDraft() {
 /* ============ Иерархия и видимость ============ */
 function userOwnerId(user) {
   if (!user) return null;
-  if (isGlobalAdmin(user) || user.role === 'owner' || user.role === 'dealer') return user.id;
+  if (user.role === 'superadmin') {
+    const owner = db && Array.isArray(db.users) ? db.users.find(u => u.role === 'superowner') : null;
+    return owner ? owner.id : user.id;
+  }
+  if (user.role === 'superowner' || user.role === 'owner' || user.role === 'dealer') return user.id;
   return user.ownerId || null;
 }
 function visibleUsersFor(user) {
@@ -2333,8 +2464,10 @@ function visualForCurrent() {
     state: c.id === 'mosquito' ? 'installed' : 'closed',
     matIndex,
     optIndex,
-    direction: state.direction === 'right' ? 'right' : 'left',
-    lowThreshold: false,
+    direction: state.direction || 'left',
+    handle: state.handle || 'both_handles',
+    lowThreshold: (c.id === 'mesh' || c.id === 'partition') && !!state.lowerThreshold,
+    noFrame: c.id === 'curtain',
     fabricColor: fc,
     profileColor: profile.name,
     width: state.width,
@@ -2342,14 +2475,6 @@ function visualForCurrent() {
   };
 }
 function visualForItem(it) {
-  if (it.visual) {
-    return {
-      ...it.visual,
-      width: it.width,
-      height: it.height,
-      profileColor: it.visual.profileColor || it.profileColor || 'Белый',
-    };
-  }
   const cat = it.catId || 'mosquito';
   const details = it.details || '';
   const variant = it.variantName || '';
@@ -2379,14 +2504,43 @@ function visualForItem(it) {
     else matIndex = 0;
     fabricForShow = fabricColor;
   }
+  const base = it.visual && typeof it.visual === 'object' ? it.visual : {};
+  if (base.cat === cat) {
+    if (Number.isFinite(Number(base.matIndex))) matIndex = Number(base.matIndex);
+    if (Number.isFinite(Number(base.optIndex))) optIndex = Number(base.optIndex);
+    if (base.fabricColor) fabricForShow = base.fabricColor;
+    if (cat !== 'curtain' && base.fabricColor) fabricForShow = base.fabricColor;
+  }
+  let dir = base.direction || 'left';
+  const dirText = [it.directionName, details].filter(Boolean).join(' ');
+  if (dirText) {
+    if (/Сверху\s+вниз/i.test(dirText)) dir = 'up';
+    else if (/Снизу-вверх/i.test(dirText)) dir = 'mansarda';
+    else if (/Вверх\s+и\s+вниз/i.test(dirText)) dir = 'up';
+    else if (/Вверх/i.test(dirText)) dir = 'up';
+    else if (/Вниз/i.test(dirText)) dir = 'down';
+    else if (/От\s+центра/i.test(dirText)) dir = 'center';
+    else if (/Вправо/i.test(dirText)) dir = 'right';
+    else if (/Влево/i.test(dirText)) dir = 'left';
+  }
+  let handle = base.handle || 'both_handles';
+  const handleMatch = String(it.handleLabel || details || '');
+  if (handleMatch) {
+    if (/Выемк[аи]\s+с\s+двух\s+сторон/i.test(handleMatch)) handle = 'both_recesses';
+    else if (/Ручка\s+спереди/i.test(handleMatch)) handle = 'front_handle';
+    else if (/Ручки\s+с\s+двух\s+сторон/i.test(handleMatch)) handle = 'both_handles';
+  }
   return {
+    ...base,
     cat,
     state: cat === 'mosquito' ? 'installed' : 'closed',
     matIndex, optIndex,
-    direction: details.includes('Вправо') ? 'right' : 'left',
-    lowThreshold: false,
+    direction: dir,
+    handle,
+    lowThreshold: (cat === 'mesh' || cat === 'partition') && (it.lowerThreshold === true || base.lowThreshold === true || details.includes('низкий порог')),
+    noFrame: cat === 'curtain',
     fabricColor: fabricForShow,
-    profileColor: it.profileColor || 'Белый',
+    profileColor: it.visual && it.visual.profileColor ? it.visual.profileColor : (it.profileColor || 'Белый'),
     width: it.width,
     height: it.height,
   };
@@ -2441,6 +2595,7 @@ function addToCart() {
   const cart = getCart();
   cart.push(item);
   setCart(cart);
+  clearCurrentDraft();
   updateCartBadge();
   const btn = $('add-cart-btn');
   btn.textContent = 'Добавлено ✓';
@@ -2544,9 +2699,10 @@ async function submitOrder() {
   $('send-order-btn').disabled = true;
   const cl = getCartClient();
   const now = new Date();
+  const nextOrderNum = Math.max(0, Number(db.orderSeq) || 0, ...db.orders.map(o => Number(o.num) || 0)) + 1;
   const order = {
     id: 'ord-' + now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
-    num: 0,
+    num: nextOrderNum,
     userId: currentUser.id,
     ownerId: userOwnerId(currentUser) || currentUser.id,
     userName: currentUser.name || currentUser.email,
@@ -2562,7 +2718,7 @@ async function submitOrder() {
     maxSent: false,
   };
   try {
-    const rows = await sbInsert('orders', {
+    const orderPayload = {
       id: order.id,
       user_id: order.userId,
       owner_id: order.ownerId,
@@ -2577,14 +2733,29 @@ async function submitOrder() {
       status: order.status,
       max_sent: false,
       created_at: order.createdAt,
-    });
+    };
+    let rows;
+    try {
+      rows = await sbInsert('orders', orderPayload);
+    } catch (insertErr) {
+      const msg = String((insertErr && insertErr.message) || insertErr || '');
+      if (!/order_number_seq|permission denied/i.test(msg)) throw insertErr;
+      console.warn('orders insert retry with explicit num:', insertErr);
+      rows = await sbInsert('orders', { ...orderPayload, num: order.num });
+    }
     const row = Array.isArray(rows) ? rows[0] : rows;
     if (!row) throw new Error('Заказ не сохранился');
-    order.num = row.num;
-    const assigned = await sbRpc('assign_assembly', { p_order_id: order.id });
-    if (Array.isArray(assigned)) order.items = assigned;
+    order.num = Number(row.num) || order.num;
+    db.orderSeq = Math.max(Number(db.orderSeq) || 0, order.num);
+    try {
+      const assigned = await sbRpc('assign_assembly', { p_order_id: order.id });
+      if (Array.isArray(assigned)) order.items = assigned;
+    } catch (assignErr) {
+      console.warn('assign_assembly:', assignErr);
+    }
     db.orders.push(order);
     db.carts[currentUser.id] = [];
+    clearCurrentDraft();
     saveDb();
     syncUserState();
     updateCartBadge();
@@ -2603,7 +2774,7 @@ async function submitOrder() {
     toast('Не удалось сохранить заказ: ' + (e.message || e));
   } finally {
     orderBusy = false;
-    if (currentUser) $('send-order-btn').disabled = false;
+    if ($('send-order-btn')) $('send-order-btn').disabled = false;
   }
 }
 async function resendOrder(id) {
@@ -2659,8 +2830,8 @@ function orderCardHtml(o, isOwner) {
     <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
     <div class="order-actions">
       <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
-      <button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>
-      <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор</button>
+      ${!isAssembler(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>
+      <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор</button>` : ''}
       ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" data-act="cutmap" data-id="${esc(o.id)}">Карта раскроя</button>` : ''}
       ${!sent ? `<button class="btn small secondary" data-act="resend" data-id="${esc(o.id)}">Отправить снова</button>` : ''}
       ${isOwner && SHOW_ORDER_STATUSES ? `<button class="btn small" data-act="next" data-id="${esc(o.id)}">${status === 'new' ? '→ В работу' : (status === 'work' ? '→ Готов' : 'Готово ✓')}</button>` : ''}
@@ -2730,6 +2901,8 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
   const dateStr = fmtDate(src.date);
   const docCity = isDealerDoc ? String(c.city || '').trim() : '';
   const num = src.number ? `№ ${esc(src.number)} ` : '';
+  const authorName = (docUser && (docUser.name || docUser.email)) || '________________';
+  const authorPhone = (docUser && docUser.phone) || '';
   const toParts = [];
   if (client.name) toParts.push(`Кому: ${esc(client.name)}`);
   if (client.phone) toParts.push(`Телефон: ${esc(client.phone)}`);
@@ -2757,6 +2930,7 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
     ${docHeaderHtml()}
     <h1>Коммерческое предложение</h1>
     <div class="doc-sub">${num}от ${dateStr}${docCity ? ' · г. ' + esc(docCity) : ''}</div>
+    <div class="doc-to"><b>Исполнитель:</b> ${esc(authorName)}${authorPhone ? ' · тел.: ' + esc(authorPhone) : ''}</div>
     ${toParts.length ? `<div class="doc-to">${toParts.join('<br>')}</div>` : ''}
     <table class="doc-table">
       <thead><tr><th>№</th><th>Наименование и характеристики</th><th>Размер, мм</th><th>Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма, ₽</th></tr></thead>
@@ -2775,32 +2949,29 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   const hasMontage = items.some(it => Number(it.montage) > 0);
   const client = src.client || {};
   const isDealerDoc = !!(docUser && docUser.role === 'dealer');
-  const isMeasurerDoc = !!(docUser && docUser.role === 'measurer');
   const c = requisitesForUser(docUser);
   const dateStr = fmtDate(src.date);
   const docCity = isDealerDoc ? String(c.city || '').trim() : '';
   const num = src.number ? String(src.number) : '____';
+  const authorName = (docUser && (docUser.name || docUser.email)) || '________________';
+  const authorPhone = (docUser && docUser.phone) || '';
   let partyDetails = '';
   let signContacts = '';
-  if (isMeasurerDoc) {
-    const execName = docUser.name || docUser.email || '________________';
-    const measurerPhone = docUser.phone || '';
-    const companyDetails = [
-      c.legal || c.name,
-      c.inn ? 'ИНН ' + c.inn : '',
-      c.ogrn ? 'ОГРН/ОГРНИП ' + c.ogrn : '',
-      c.address ? 'адрес: ' + c.address : '',
-      [c.phone, c.email].filter(Boolean).length ? 'тел./e-mail: ' + [c.phone, c.email].filter(Boolean).join(', ') : ''
-    ].filter(Boolean).join(', ');
-    partyDetails = `${esc(execName)}${measurerPhone ? ', тел.: ' + esc(measurerPhone) : ''}${companyDetails ? ', действующий от имени ' + esc(companyDetails) : ''}`;
-    signContacts = `${esc(execName)}${measurerPhone ? '<br>' + esc(measurerPhone) : ''}`;
+  if (isDealerDoc) {
+    partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${c.address ? ', адрес: ' + esc(c.address) : ''}`;
+    signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}`;
   } else {
-    const execName = isDealerDoc
-      ? (c.legal || c.name || docUser.name || docUser.email || '________________')
-      : (c.legal || (c.name ? 'Интернет-магазин ' + c.name : 'Муртазалиев А. А. (интернет-магазин «СеткаМастер»)'));
-    const execContacts = [c.phone, c.email].filter(Boolean).map(esc).join(', ');
-    partyDetails = `${esc(execName)}${c.inn ? ', ИНН ' + esc(c.inn) : ''}${c.ogrn ? ', ОГРН/ОГРНИП ' + esc(c.ogrn) : ''}, адрес: ${esc(c.address || '________________')}${execContacts ? ', тел./e-mail: ' + execContacts : ''}`;
-    signContacts = `${esc(execName)}${c.phone ? '<br>' + esc(c.phone) : ''}`;
+    const brand = brandCompanyName();
+    const brandKey = brand.replace(/[«»"]/g, '').toLowerCase();
+    const companyBits = [];
+    if (!c.legal || !String(c.legal).toLowerCase().includes(brandKey)) companyBits.push('интернет-магазин ' + esc(brand));
+    if (c.legal) companyBits.push(esc(c.legal));
+    if (c.inn) companyBits.push('ИНН ' + esc(c.inn));
+    if (c.ogrn) companyBits.push('ОГРН/ОГРНИП ' + esc(c.ogrn));
+    if (c.address) companyBits.push('адрес: ' + esc(c.address));
+    if (c.phone || c.email) companyBits.push('тел./e-mail: ' + esc([c.phone, c.email].filter(Boolean).join(', ')));
+    partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${companyBits.length ? ', действующий от имени ' + companyBits.join(', ') : ''}`;
+    signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}${c.phone && c.phone !== authorPhone ? '<br>тел. компании: ' + esc(c.phone) : ''}`;
   }
   const clientName = client.name || '________________________________';
   const clientPhone = client.phone || '________________';
@@ -2830,7 +3001,7 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}</div>
     <p class="doc-p">${partyDetails}, именуемый в дальнейшем «Исполнитель», с одной стороны, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
     <div class="doc-section"><h3>1. Предмет договора</h3>
-      <p>1.1. Исполнитель обязуется изготовить и передать Заказчику изделия (москитные сетки, системы плиссе и комплектующие) по спецификации (Приложение № 1), а Заказчик обязуется принять и оплатить изделия.</p>
+      <p>1.1. Исполнитель обязуется изготовить и передать Заказчику изделия (москитные сетки, системы гофре и комплектующие) по спецификации (Приложение № 1), а Заказчик обязуется принять и оплатить изделия.</p>
       <p>1.2. Изделия изготавливаются по размерам, цвету профиля, типу и цвету полотна, указанным Заказчиком при замере и приведённым в спецификации.</p>
     </div>
     <div class="doc-section"><h3>2. Цена и порядок расчётов</h3>
@@ -2839,7 +3010,7 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
       <p>2.3. ${hasMontage ? 'Доставка и монтаж включены в стоимость изделий.' : 'Доставка и монтаж в стоимость изделий не входят (если иное не согласовано сторонами).'}</p>
     </div>
     <div class="doc-section"><h3>3. Срок изготовления</h3>
-      <p>3.1. Срок изготовления изделий — 1–2 рабочих дня (перегородки плиссе — 5–7 рабочих дней) с момента подтверждения заказа и поступления оплаты.</p>
+      <p>3.1. Срок изготовления изделий — 1–2 рабочих дня (перегородки гофре — 5–7 рабочих дней) с момента подтверждения заказа и поступления оплаты.</p>
     </div>
     <div class="doc-section"><h3>4. Гарантия</h3>
       <p>4.1. Гарантийный срок на изделия — 1 год с момента передачи. Гарантия не распространяется на механические повреждения после передачи, нарушение инструкции по сборке и эксплуатации, самостоятельную переделку или подрезку изделий.</p>
@@ -2929,7 +3100,9 @@ async function renderKpShots(visual) {
     matIndex: visual.matIndex || 0,
     optIndex: visual.optIndex || 0,
     direction: visual.direction || 'left',
+    handle: visual.handle || 'both_handles',
     lowThreshold: !!visual.lowThreshold,
+    noFrame: !!visual.noFrame,
     fabricColor: visual.fabricColor || 'Белый',
     profileColor: visual.profileColor || 'Белый',
   };
@@ -2953,6 +3126,7 @@ async function buildKpVisuals(items) {
   return result;
 }
 async function openDocForSource(kind, src) {
+  if (isAssembler(currentUser)) return;
   const docUser = src.userId ? (db.users.find(u => u.id === src.userId) || currentUser) : currentUser;
   if (kind === 'contract') {
     let contractNum;
@@ -2995,6 +3169,7 @@ async function openDocForSource(kind, src) {
   }
 }
 async function showCartDoc(kind) {
+  if (isAssembler(currentUser)) return;
   const items = getCart();
   if (!items.length) return;
   if (kpDocBusy) return;
@@ -3335,6 +3510,10 @@ function fillUserRoleOptions() {
   const roles = allowed.filter(r => !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
   sel.innerHTML = roles.map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
   if (roles.includes(prev)) sel.value = prev;
+  const orgField = $('new-user-org') && $('new-user-org').closest('.field');
+  const syncOrgField = () => { if (orgField) orgField.hidden = ['dealer', 'assembler'].includes(sel.value); };
+  sel.onchange = syncOrgField;
+  syncOrgField();
 }
 async function createUserFromForm() {
   showAuthError('new-user-error', '');
@@ -3353,7 +3532,8 @@ async function createUserFromForm() {
   if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
   let created;
   try {
-    created = await createUser({ email, password: pass, name, role, phone, org, ownerId: currentUser.id, parentId: currentUser.id });
+    const branchOwnerId = userOwnerId(currentUser) || currentUser.id;
+    created = await createUser({ email, password: pass, name, role, phone, org, ownerId: branchOwnerId, parentId: currentUser.id });
   } catch (e) {
     console.warn('create user:', e);
     return showAuthError('new-user-error', sbAuthErrorText(e));
@@ -3371,30 +3551,50 @@ function refreshHeaderUser() {
 function renderProfile() {
   if (!currentUser) return;
   const u = currentUser;
+  const isGlobal = isGlobalAdmin(u);
+  const isPartner = u.role === 'owner';
+  const isDealer = u.role === 'dealer';
+  const isAsm = isAssembler(u);
+  const branchReq = requisitesForUser(u);
   $('profile-email-line').textContent = 'E-mail: ' + (u.email || '');
   $('profile-name').value = u.name || '';
-  $('profile-phone').value = u.phone || '';
-  $('profile-org').value = u.org || '';
-  const admin = isAdmin(u);
-  const canEditCompany = admin || u.role === 'dealer';
-  $('markup-card').hidden = u.role === 'measurer' || u.role === 'assembler' || u.role === 'installer';
+  $('profile-phone').value = isAsm ? (branchReq.phone || '') : (u.phone || '');
+  $('profile-org').value = isAsm ? organizationLineForUser(u) : (u.org || '');
+  $('profile-name').readOnly = false;
+  $('profile-phone').readOnly = isAsm;
+  $('profile-org').readOnly = isAsm;
+  $('profile-card').hidden = isPartner || isDealer;
+  const phoneField = $('profile-phone').closest('.field');
+  const orgField = $('profile-org').closest('.field');
+  if (phoneField) phoneField.hidden = isDealer;
+  if (orgField) orgField.hidden = isDealer;
+  const canEditCompany = isGlobal;
+  $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer';
   $('profile-markup').value = Number(u.markup) || 0;
   $('owner-company-card').hidden = !canEditCompany;
-  $('company-city-field').hidden = u.role !== 'dealer';
-  $('company-card-hint').textContent = u.role === 'dealer'
-    ? 'Ваши реквизиты — попадут в ваши КП и договоры.'
-    : 'Используются в КП и договорах ваших замерщиков.';
+  $('partner-company-card').hidden = !isPartner;
+  $('dealer-company-card').hidden = !isDealer;
+  $('company-card-hint').textContent = 'Используются в КП и договорах всех веток.';
   if (canEditCompany) {
-    const c = requisitesForUser(u);
+    const c = globalRequisites();
     $('company-name').value = c.name || '';
     $('company-legal').value = c.legal || '';
     $('company-inn').value = c.inn || '';
     $('company-ogrn').value = c.ogrn || '';
     $('company-address').value = c.address || '';
-    $('company-city').value = u.role === 'dealer' ? (c.city || '') : '';
     $('company-phone').value = c.phone || '';
     $('company-email').value = c.email || '';
     $('company-bank').value = c.bank || '';
+  }
+  if (isPartner) {
+    $('partner-legal').value = u.name || '';
+    $('partner-phone').value = u.phone || '';
+    $('partner-address').value = (u.requisites && u.requisites.address) || '';
+  }
+  if (isDealer) {
+    $('dealer-name').value = u.name || '';
+    $('dealer-phone').value = u.phone || '';
+    $('dealer-address').value = (u.requisites && u.requisites.address) || '';
   }
   $('app-pin-new').value = '';
   const pinSet = hasAppPin(u);
@@ -3406,9 +3606,11 @@ function renderProfile() {
 }
 async function saveProfile() {
   if (!currentUser) return;
+  const isAsm = isAssembler(currentUser);
   const name = $('profile-name').value.trim();
-  const phone = $('profile-phone').value.trim();
-  const org = $('profile-org').value.trim();
+  const branchReq = requisitesForUser(currentUser);
+  const phone = isAsm ? (branchReq.phone || '') : $('profile-phone').value.trim();
+  const org = isAsm ? organizationLineForUser(currentUser) : $('profile-org').value.trim();
   try {
     await sbRpc('update_my_profile', { p_name: name, p_phone: phone, p_org: org });
   } catch (e) {
@@ -3423,6 +3625,30 @@ async function saveProfile() {
   refreshHeaderUser();
   renderProfile();
   toast('Сохранено');
+}
+async function saveContactCard(kind) {
+  if (!currentUser) return;
+  const isPartner = kind === 'partner';
+  if (isPartner && currentUser.role !== 'owner') return;
+  if (!isPartner && currentUser.role !== 'dealer') return;
+  const name = $(isPartner ? 'partner-legal' : 'dealer-name').value.trim();
+  const phone = $(isPartner ? 'partner-phone' : 'dealer-phone').value.trim();
+  const address = $(isPartner ? 'partner-address' : 'dealer-address').value.trim();
+  try {
+    await sbRpc('update_my_requisites', { p_requisites: { ...(currentUser.requisites || {}), address, phone } });
+    await sbRpc('update_my_profile', { p_name: name, p_phone: phone, p_org: currentUser.org || '' });
+  } catch (e) {
+    console.warn('saveContactCard:', e);
+    toast('Не удалось сохранить данные: ' + (e.message || e));
+    return;
+  }
+  currentUser.name = name;
+  currentUser.phone = phone;
+  currentUser.requisites = { ...(currentUser.requisites || {}), address, phone };
+  saveDb();
+  refreshHeaderUser();
+  renderProfile();
+  toast(isPartner ? 'Реквизиты партнёра сохранены' : 'Данные сохранены');
 }
 async function saveMarkup() {
   if (!currentUser || ['measurer','installer','assembler'].includes(currentUser.role)) return;
@@ -3440,33 +3666,29 @@ async function saveMarkup() {
   toast('Наценка сохранена');
 }
 async function saveCompany() {
-  if (!currentUser) return;
-  const isDealer = currentUser.role === 'dealer';
-  if (!isAdmin(currentUser) && !isDealer) return;
+  if (!currentUser || !isGlobalAdmin(currentUser)) return;
   const c = {
     name: $('company-name').value.trim(),
     legal: $('company-legal').value.trim(),
     inn: $('company-inn').value.trim(),
     ogrn: $('company-ogrn').value.trim(),
     address: $('company-address').value.trim(),
-    city: isDealer ? $('company-city').value.trim() : '',
+    city: '',
     phone: $('company-phone').value.trim(),
     email: $('company-email').value.trim(),
     bank: $('company-bank').value.trim(),
   };
   try {
-    if (isDealer) await sbRpc('update_my_requisites', { p_requisites: c });
-    else await sbRpc('update_company', { p_company: c });
+    await sbRpc('update_company', { p_company: c });
   } catch (e) {
     console.warn('saveCompany:', e);
     toast('Не удалось сохранить реквизиты: ' + (e.message || e));
     return;
   }
-  if (isDealer) currentUser.requisites = c;
-  else db.settings.company = c;
+  db.settings.company = c;
   saveDb();
   refreshHeaderUser();
-  toast(isDealer ? 'Ваши реквизиты сохранены' : 'Реквизиты сохранены');
+  toast('Реквизиты сохранены');
 }
 
 async function syncMyAppLock() {
@@ -3608,15 +3830,16 @@ function enterApp(user) {
     if (b.dataset.tab === 'users') b.hidden = !isAdmin(user) || asm;
   });
   refreshHeaderUser();
-  state.cat = 'mosquito'; state.variantIdx = 0; state.fabricIdx = 0;
-  state.profileColorIdx = 0; state.fabricColor = 'Белый'; state.direction = 'left';
-  state.handle = HANDLE_OPTIONS[0].value; state.width = 0; state.height = 0;
+  resetDraftStateToDefault();
   ordersTab = asm ? 'assembly' : 'orders';
   montageEditing = false;
-  const restored = restoreDraft();
+  draftTrackingReady = false;
+  const draftAllowed = prepareDraftVisit();
+  const restored = draftAllowed && restoreDraft();
   renderCategoryChips();
-  initCategory();
+  const initPromise = initCategory();
   renderProfile(); renderCart(); renderOrders(); updateCartBadge();
+  Promise.resolve(initPromise).finally(() => { draftTrackingReady = true; });
   if (restored) toast('Черновик восстановлен');
   switchTab(asm ? 'orders' : 'config');
   loadNotifications();
@@ -3732,6 +3955,8 @@ function bindApp() {
   $('save-profile-btn').addEventListener('click', saveProfile);
   $('save-markup-btn').addEventListener('click', saveMarkup);
   $('save-company-btn').addEventListener('click', saveCompany);
+  $('save-partner-btn').addEventListener('click', () => saveContactCard('partner'));
+  $('save-dealer-btn').addEventListener('click', () => saveContactCard('dealer'));
   $('change-password-btn').addEventListener('click', changePassword);
   $('logout-btn').addEventListener('click', logout);
   const notifBtn = $('notif-btn');
