@@ -484,6 +484,7 @@
         <div class="stat"><div class="num" id="stat-count">0</div><div class="label">всего</div></div>
         <div class="stat"><div class="num" id="stat-sum">0 ₽</div><div class="label">сумма</div></div>
       </div>
+      <div class="field" style="margin:10px 0 0;"><input type="search" id="orders-search" placeholder="Поиск по номеру заказа или договора" autocomplete="off"></div>
       <div class="subtabs" id="orders-subtabs">
         <button type="button" data-orders-tab="orders" class="active">Заказы</button>
         <button type="button" data-orders-tab="assembly" id="orders-assembly-tab" hidden>Сборка <span class="tab-badge" id="assembly-badge" hidden></span></button>
@@ -799,7 +800,7 @@ let notifHeartbeatTimer = null;
 let notifRef = 0;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
 const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', assembler: 'Сборщик' };
-const SHOW_ORDER_STATUSES = false;
+const SHOW_ORDER_STATUSES = true;
 const ORDER_DELETE_WINDOW_MS = 60 * 60 * 1000;
 const DEFAULT_COMPANY = {
   name: '«СеткаМастер»',
@@ -1142,9 +1143,13 @@ function profileFromRow(r) {
 }
 
 function orderFromRow(r) {
+  const rawClient = r.client || {};
+  const contractData = rawClient && typeof rawClient.__contract === 'object' ? rawClient.__contract : null;
+  const client = { ...rawClient };
+  delete client.__contract;
   return {
     id: r.id,
-    num: r.num,
+    num: Number(r.num) || 0,
     userId: r.user_id,
     ownerId: r.owner_id || null,
     userName: r.user_name || '',
@@ -1152,12 +1157,13 @@ function orderFromRow(r) {
     userPhone: r.user_phone || '',
     userOrg: r.user_org || '',
     userRole: r.user_role || '',
-    client: r.client || {},
+    client,
     items: Array.isArray(r.items) ? r.items : [],
     total: Number(r.total) || 0,
     status: r.status || 'new',
     maxSent: !!r.max_sent,
-    contractNumber: r.contract_number || undefined,
+    contractNumber: Number(r.contract_number) || (contractData && Number(contractData.number)) || undefined,
+    contractData,
     createdAt: r.created_at,
   };
 }
@@ -2199,7 +2205,9 @@ function assemblyItemHtml(entry) {
   const label = st === 'done' ? 'Собрано' : (st === 'accepted' ? 'Принято в работу' : 'Ожидает принятия');
   const c = order.client || {};
   const own = isAssembler(currentUser) && item.assemblerId === currentUser.id;
-  const pay = Number(item.assemblyPrice) || 0;
+  const canAct = own || isGlobalAdmin(currentUser);
+  const pay = Number(item.assemblyPrice) > 0 ? Number(item.assemblyPrice) : assemblyWageForItem(item);
+  if (Number(item.assemblyPrice) !== pay) item.assemblyPrice = pay;
   const totalPay = pay * (Number(item.qty) || 1);
   return `<div class="assembly-item ${st === 'done' ? 'done' : ''}">
     <div class="order-head">
@@ -2212,8 +2220,8 @@ function assemblyItemHtml(entry) {
     <div class="order-client"><b>${esc(item.catName || '')}</b> — ${esc(item.variantName || '')} · ${esc(item.width)}×${esc(item.height)} мм · ${esc(item.qty)} шт${item.details ? ' · ' + esc(item.details) : ''}</div>
     <div class="meta">Сборщик: ${esc(item.assemblerName || '—')} · Цена сборки: ${fmtMoney(pay)}${(Number(item.qty) || 1) > 1 ? ' × ' + esc(item.qty) + ' = ' + fmtMoney(totalPay) : ''}</div>
     <div class="assembly-actions">
-      ${own && st === 'pending' ? `<button class="btn small" data-assembly-act="accept" data-order="${esc(order.id)}" data-idx="${idx}">Принять</button>` : ''}
-      ${own && st === 'accepted' ? `<button class="btn small" data-assembly-act="done" data-order="${esc(order.id)}" data-idx="${idx}">Собрано</button>` : ''}
+      ${canAct && st === 'pending' ? `<button class="btn small" data-assembly-act="accept" data-order="${esc(order.id)}" data-idx="${idx}">Принять</button>` : ''}
+      ${canAct && st === 'accepted' ? `<button class="btn small" data-assembly-act="done" data-order="${esc(order.id)}" data-idx="${idx}">Собрано</button>` : ''}
       ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;" data-assembly-price="${esc(order.id)}" data-idx="${idx}">Цена сборки: ${fmtMoney(pay)}</button>` : ''}
       ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" style="width:auto;" data-cut-item="${esc(order.id)}" data-idx="${idx}">Карта раскроя</button>` : ''}
     </div>
@@ -2553,6 +2561,69 @@ function visualForItem(it) {
     height: it.height,
   };
 }
+function assemblyDirectionFromLabel(label, fallback) {
+  const s = String(label || '');
+  if (s.includes('От центра')) return 'center';
+  if (s.includes('Влево')) return 'left';
+  if (s.includes('Вправо')) return 'right';
+  if (s.includes('Снизу-вверх')) return 'mansarda';
+  if (s.includes('Сверху вниз')) return 'up';
+  if (s.includes('Вверх и вниз')) return 'up';
+  if (s.includes('Вниз')) return 'down';
+  if (s.includes('Вверх')) return 'up';
+  return fallback || 'left';
+}
+function assemblyHandleValueFromItem(item) {
+  const source = item.handleLabel || (String(item.details || '').match(/ручка:\s*([^·]+)/) || [])[1] || '';
+  if (/Выемк/i.test(source)) return 'both_recesses';
+  if (/спереди/i.test(source)) return 'front_handle';
+  if (/Ручк/i.test(source)) return 'both_handles';
+  return 'both_handles';
+}
+function assemblyCutConfigForItem(item) {
+  if (!item) return null;
+  const cat = item.catId || '';
+  const variantName = item.variantName || '';
+  const widthMm = Math.round(Number(item.width) || 0);
+  const heightMm = Math.round(Number(item.height) || 0);
+  const base = { widthMm, heightMm, quantity: 1, profileColor: item.profileColor || 'Белый', packaging: 'cardboard' };
+  const handleVal = assemblyHandleValueFromItem(item);
+  const handleCfg = handleVal === 'both_handles' ? { handle: 'plastic', handleSide: 'both' }
+    : (handleVal === 'front_handle' ? { handle: 'plastic', handleSide: 'opposite' } : { handle: 'none' });
+  if (cat === 'mesh') {
+    const isDouble = /Двух/i.test(variantName);
+    const dir = isDouble ? 'center' : assemblyDirectionFromLabel(item.directionName, 'left');
+    return { ...base, type: isDouble ? 'setka_double' : 'setka_single', meshType: 'standard', openingDirection: dir, lowerThreshold: !!item.lowerThreshold, ...handleCfg };
+  }
+  if (cat === 'curtain') {
+    return { ...base, type: /Блэкаут/i.test(variantName) ? 'shutters_uyut_blackout' : 'shutters_uyut_50', openingDirection: 'up', handle: 'none' };
+  }
+  if (cat === 'partition') {
+    const isDouble = /Двух/i.test(variantName);
+    const dir = isDouble ? 'center' : assemblyDirectionFromLabel(item.directionName, 'left');
+    return { ...base, type: isDouble ? 'partition_double' : 'partition_single', openingDirection: dir, lowerThreshold: !!item.lowerThreshold, ...handleCfg };
+  }
+  if (cat === 'mansard') {
+    return { ...base, type: 'mansarda', openingDirection: 'mansarda', ...handleCfg };
+  }
+  return null;
+}
+function assemblyAreaM2ForConfig(cfg) {
+  const sq = (Number(cfg.widthMm) || 0) * (Number(cfg.heightMm) || 0);
+  return Math.max(1, Math.ceil(sq / 10000) / 100);
+}
+function assemblyRatePerM2ForConfig(cfg) {
+  const t = cfg.type;
+  if (t === 'shutters_uyut_50' || t === 'shutters_uyut_blackout') return 250;
+  if (cfg.openingDirection === 'center') return cfg.lowerThreshold ? 550 : 520;
+  if (cfg.openingDirection === 'mansarda') return 520;
+  return cfg.lowerThreshold ? 500 : 400;
+}
+function assemblyWageForItem(item) {
+  const cfg = item && item.cutConfig ? item.cutConfig : assemblyCutConfigForItem(item);
+  if (!cfg) return 0;
+  return Math.round(assemblyAreaM2ForConfig(cfg) * assemblyRatePerM2ForConfig(cfg));
+}
 function makeCartItem() {
   const c = currentCat();
   const v = currentVariant();
@@ -2575,7 +2646,7 @@ function makeCartItem() {
   const handleLabel = hasHandleChoice() ? currentHandleLabel() : '';
   if (handleLabel) parts.push('ручка: ' + handleLabel);
   if ((state.cat === 'mesh' || state.cat === 'partition') && state.lowerThreshold) parts.push('низкий порог');
-  return {
+  const item = {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
     catName: c.name,
@@ -2594,6 +2665,10 @@ function makeCartItem() {
     qty: 1,
     createdAt: new Date().toISOString(),
   };
+  const draft = { catId: c.id, variantName: v.name, width: state.width, height: state.height, profileColor: profile.name, directionName: dir, handleLabel, lowerThreshold: (state.cat === 'mesh' || state.cat === 'partition') && !!state.lowerThreshold };
+  const cutCfg = assemblyCutConfigForItem(draft);
+  item.assemblyPrice = assemblyWageForItem({ ...draft, cutConfig: cutCfg });
+  return item;
 }
 function addToCart() {
   if (!currentUser) return;
@@ -2682,7 +2757,6 @@ function buildOrderMessage(order) {
   });
   lines.push('');
   lines.push(`Итого: ${fmtRub(order.total)} ₽`);
-  lines.push('Стоимость указана с монтажом и установкой. Доставка не включена.');
   return lines.join('\n').slice(0, 3900);
 }
 async function sendOrderToMax(order) {
@@ -2707,7 +2781,14 @@ async function submitOrder() {
   $('send-order-btn').disabled = true;
   const cl = getCartClient();
   const now = new Date();
-  const nextOrderNum = Math.max(0, Number(db.orderSeq) || 0, ...db.orders.map(o => Number(o.num) || 0)) + 1;
+  const nextOrderNum = Math.max(0, ...db.orders.map(o => Number(o.num) || 0)) + 1;
+  const orderItems = cart.map(x => {
+    const base = { ...x };
+    const cfg = assemblyCutConfigForItem(base);
+    const wage = Number(x.assemblyPrice) > 0 ? Number(x.assemblyPrice) : assemblyWageForItem(cfg ? { ...base, cutConfig: cfg } : base);
+    return { ...base, assemblyPrice: wage };
+  });
+  const baseClient = { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' };
   const order = {
     id: 'ord-' + now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
     num: nextOrderNum,
@@ -2718,16 +2799,23 @@ async function submitOrder() {
     userPhone: currentUser.phone || '',
     userOrg: currentUser.org || '',
     userRole: currentUser.role,
-    client: { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' },
-    items: cart.map(x => ({ ...x })),
-    total: cartTotal(cart),
+    client: baseClient,
+    items: orderItems,
+    total: cartTotal(orderItems),
     status: 'new',
     createdAt: now.toISOString(),
     maxSent: false,
+    contractNumber: nextOrderNum,
+    contractData: null,
   };
+  const contractData = buildContractSnapshot({ ...order, client: baseClient }, currentUser);
+  order.contractData = contractData;
+  order.client = { ...baseClient, __contract: contractData };
   try {
     const orderPayload = {
       id: order.id,
+      num: order.num,
+      contract_number: order.num,
       user_id: order.userId,
       owner_id: order.ownerId,
       user_name: order.userName,
@@ -2742,18 +2830,13 @@ async function submitOrder() {
       max_sent: false,
       created_at: order.createdAt,
     };
-    let rows;
-    try {
-      rows = await sbInsert('orders', orderPayload);
-    } catch (insertErr) {
-      const msg = String((insertErr && insertErr.message) || insertErr || '');
-      if (!/order_number_seq|permission denied/i.test(msg)) throw insertErr;
-      console.warn('orders insert retry with explicit num:', insertErr);
-      rows = await sbInsert('orders', { ...orderPayload, num: order.num });
-    }
+    const rows = await sbInsert('orders', orderPayload);
     const row = Array.isArray(rows) ? rows[0] : rows;
     if (!row) throw new Error('Заказ не сохранился');
     order.num = Number(row.num) || order.num;
+    order.contractNumber = order.num;
+    order.contractData.number = order.num;
+    order.client.__contract.number = order.num;
     db.orderSeq = Math.max(Number(db.orderSeq) || 0, order.num);
     try {
       const assigned = await sbRpc('assign_assembly', { p_order_id: order.id });
@@ -2839,7 +2922,7 @@ function orderCardHtml(o, isOwner) {
     <div class="order-actions">
       <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
       ${!isAssembler(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>
-      <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор</button>` : ''}
+      <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор № ${esc(o.num)}</button>` : ''}
       ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" data-act="cutmap" data-id="${esc(o.id)}">Карта раскроя</button>` : ''}
       ${!sent ? `<button class="btn small secondary" data-act="resend" data-id="${esc(o.id)}">Отправить снова</button>` : ''}
       ${isOwner && SHOW_ORDER_STATUSES ? `<button class="btn small" data-act="next" data-id="${esc(o.id)}">${status === 'new' ? '→ В работу' : (status === 'work' ? '→ Готов' : 'Готово ✓')}</button>` : ''}
@@ -2849,7 +2932,14 @@ function orderCardHtml(o, isOwner) {
 function renderOrders() {
   if (!currentUser) return;
   const isOwner = isAdmin(currentUser);
-  const list = visibleOrdersForUser(currentUser);
+  const searchEl = $('orders-search');
+  const query = searchEl ? String(searchEl.value || '').trim().toLowerCase() : '';
+  const list = visibleOrdersForUser(currentUser).filter(o => {
+    if (!query) return true;
+    return String(o.num || '').toLowerCase().includes(query)
+      || (String(o.num || '') + ' договор').toLowerCase().includes(query)
+      || String(o.contractNumber || '').toLowerCase().includes(query);
+  });
   $('stat-count').textContent = list.length;
   $('stat-sum').textContent = fmtMoney(list.reduce((s, o) => s + (Number(o.total) || 0), 0));
   const el = $('orders-list');
@@ -2859,10 +2949,18 @@ function renderOrders() {
     el.innerHTML = list.map(o => orderCardHtml(o, isOwner)).join('');
   }
   document.querySelectorAll('#orders-list [data-act="resend"]').forEach(btn => btn.addEventListener('click', () => resendOrder(btn.dataset.id)));
-  document.querySelectorAll('#orders-list [data-act="next"]').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#orders-list [data-act="next"]').forEach(btn => btn.addEventListener('click', async () => {
     const o = db.orders.find(x => x.id === btn.dataset.id);
     if (!o) return;
-    o.status = o.status === 'new' ? 'work' : 'done';
+    const next = o.status === 'new' ? 'work' : 'done';
+    try {
+      if (sbSession) await sbRpc('set_order_status', { p_order_id: o.id, p_status: next });
+    } catch (e) {
+      console.warn('order status:', e);
+      toast('Не удалось сохранить статус заказа: ' + (e.message || e));
+      return;
+    }
+    o.status = next;
     saveDb();
     renderOrders();
   }));
@@ -2951,16 +3049,42 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
     <div class="doc-fine">Настоящее коммерческое предложение не является публичной офертой.</div>
   </div>`;
 }
+function buildContractSnapshot(src, docUser) {
+  const rawClient = src && src.client && typeof src.client === 'object' ? { ...src.client } : {};
+  delete rawClient.__contract;
+  const user = docUser || (src && src.userId ? (db && db.users.find(u => u.id === src.userId)) : null) || currentUser || {};
+  const req = requisitesForUser(user);
+  return {
+    number: src && src.number != null ? Number(src.number) : null,
+    orderId: src && (src.orderId || src.id) || null,
+    date: (src && (src.date || src.createdAt)) || new Date().toISOString(),
+    client: rawClient,
+    items: src && Array.isArray(src.items) ? JSON.parse(JSON.stringify(src.items)) : [],
+    total: Number(src && src.total) || 0,
+    docUser: {
+      id: user.id || '',
+      name: user.name || user.email || '',
+      phone: user.phone || '',
+      email: user.email || '',
+      role: user.role || '',
+    },
+    requisites: JSON.parse(JSON.stringify(req || {})),
+    brandName: brandCompanyName(),
+    savedAt: new Date().toISOString(),
+  };
+}
 function buildContractHtml(src, docUser = currentUser, visuals = []) {
+  if (src && src.docUser) docUser = src.docUser;
   const items = src.items || [];
   const total = src.total != null ? src.total : cartTotal(items);
   const hasMontage = items.some(it => Number(it.montage) > 0);
   const client = src.client || {};
   const isDealerDoc = !!(docUser && docUser.role === 'dealer');
-  const c = requisitesForUser(docUser);
+  const c = (src && src.requisites) || requisitesForUser(docUser);
   const dateStr = fmtDate(src.date);
   const docCity = isDealerDoc ? String(c.city || '').trim() : '';
-  const num = src.number ? String(src.number) : '____';
+  const isDraft = src.number == null || src.number === '';
+  const num = isDraft ? '____' : String(src.number);
   const authorName = (docUser && (docUser.name || docUser.email)) || '________________';
   const authorPhone = (docUser && docUser.phone) || '';
   let partyDetails = '';
@@ -2969,7 +3093,7 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${c.address ? ', адрес: ' + esc(c.address) : ''}`;
     signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}`;
   } else {
-    const brand = brandCompanyName();
+    const brand = (src && src.brandName) || brandCompanyName();
     const brandKey = brand.replace(/[«»"]/g, '').toLowerCase();
     const companyBits = [];
     if (!c.legal || !String(c.legal).toLowerCase().includes(brandKey)) companyBits.push('интернет-магазин ' + esc(brand));
@@ -3005,8 +3129,8 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   }).join('');
   return `<div class="docdoc">
     ${docHeaderHtml()}
-    <h1>Договор № ${esc(num)}</h1>
-    <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}</div>
+    <h1>${isDraft ? 'Проект договора' : 'Договор № ' + esc(num)}</h1>
+    <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}${isDraft ? '<br>Номер будет присвоен после отправки заказа' : ''}</div>
     <p class="doc-p">${partyDetails}, именуемый в дальнейшем «Исполнитель», с одной стороны, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
     <div class="doc-section"><h3>1. Предмет договора</h3>
       <p>1.1. Исполнитель обязуется изготовить и передать Заказчику изделия (москитные сетки, системы гофре и комплектующие) по спецификации (Приложение № 1), а Заказчик обязуется принять и оплатить изделия.</p>
@@ -3050,22 +3174,17 @@ function docShareText(kind, src) {
   const total = src.total != null ? src.total : cartTotal(items);
   const client = src.client || {};
   const lines = [];
-  lines.push(kind === 'kp' ? `Коммерческое предложение от ${fmtDate(src.date)}` : `Договор${src.number ? ' № ' + src.number : ''} от ${fmtDate(src.date)}`);
+  lines.push(kind === 'kp' ? `Коммерческое предложение от ${fmtDate(src.date)}` : `${src.number != null ? 'Договор № ' + src.number : 'Проект договора'} от ${fmtDate(src.date)}`);
   if (client.name) lines.push('Клиент: ' + client.name);
   items.forEach((it, i) => lines.push(`${i + 1}. ${it.catName} — ${it.details || ''}; ${it.width}×${it.height} мм; ${it.qty} шт × ${fmtRub(it.unitPrice)} ₽ = ${fmtRub(it.unitPrice * it.qty)} ₽`));
   lines.push('Итого: ' + fmtRub(total) + ' ₽');
   return lines.join('\n');
 }
 function nextContractNumber() {
-  if (!Number.isFinite(Number(db.contractSeq))) db.contractSeq = 100;
-  return Number(db.contractSeq);
+  return Math.max(0, ...(db && Array.isArray(db.orders) ? db.orders.map(o => Number(o.num) || 0) : [])) + 1;
 }
 function consumeContractNumber() {
-  if (!docCurrent || docCurrent.kind !== 'contract' || docCurrent.consumed) return;
-  if (docCurrent.number != null) {
-    db.contractSeq = Math.max(Number(db.contractSeq) || 100, Number(docCurrent.number) + 1);
-    saveDb();
-  }
+  if (!docCurrent) return;
   docCurrent.consumed = true;
 }
 let kp3dFrame = null;
@@ -3137,35 +3256,51 @@ async function openDocForSource(kind, src) {
   if (isAssembler(currentUser)) return;
   const docUser = src.userId ? (db.users.find(u => u.id === src.userId) || currentUser) : currentUser;
   if (kind === 'contract') {
-    let contractNum;
+    let csrc = null;
+    let order = null;
     if (src.orderId) {
-      const order = db.orders.find(o => o.id === src.orderId);
-      if (order) {
-        try {
-          contractNum = await sbRpc('ensure_contract_number', { p_order_id: order.id });
-          order.contractNumber = contractNum;
-          saveDb();
-        } catch (e) {
-          console.warn('contract number:', e);
-          contractNum = order.contractNumber || nextContractNumber();
-        }
-      } else {
-        try { contractNum = await sbRpc('next_contract_number'); } catch (e) { contractNum = nextContractNumber(); }
-      }
-    } else {
-      try { contractNum = await sbRpc('next_contract_number'); } catch (e) { contractNum = nextContractNumber(); }
+      order = db.orders.find(o => o.id === src.orderId) || null;
     }
-    const csrc = { ...src, number: contractNum };
+    if (order) {
+      if (order.contractData && typeof order.contractData === 'object') {
+        csrc = JSON.parse(JSON.stringify(order.contractData));
+      } else {
+        csrc = buildContractSnapshot({
+          id: order.id,
+          orderId: order.id,
+          number: Number(order.num) || null,
+          date: order.createdAt,
+          client: order.client,
+          items: order.items,
+          total: order.total,
+          userId: order.userId,
+        }, docUser);
+        order.contractData = csrc;
+        order.contractNumber = order.num;
+        saveDb();
+      }
+      csrc.number = Number(order.num) || csrc.number || null;
+      csrc.orderId = order.id;
+    } else if (!src.orderId) {
+      csrc = buildContractSnapshot({ ...src, number: null, orderId: null }, docUser);
+    } else {
+      toast('Заказ не найден');
+      return;
+    }
+    const contractNum = csrc.number != null ? csrc.number : null;
     let contractVisuals = [];
     try {
-      toast('Формирую договор…');
-      contractVisuals = await buildKpVisuals(src.items || []);
+      toast(contractNum != null ? 'Формирую договор…' : 'Формирую проект договора…');
+      contractVisuals = await buildKpVisuals(csrc.items || []);
     } catch (e) { console.warn('Contract visuals:', e); }
+    const fileName = contractNum != null
+      ? 'Договор-' + contractNum + '-' + fileStamp(csrc.date)
+      : 'Проект-договора-' + fileStamp(csrc.date);
     openDocModal(
-      buildContractHtml(csrc, docUser, contractVisuals),
-      'Договор-' + contractNum + '-' + fileStamp(src.date),
+      buildContractHtml(csrc, csrc.docUser || docUser, contractVisuals),
+      fileName,
       docShareText('contract', csrc),
-      { kind: 'contract', number: contractNum, consumed: false }
+      { kind: 'contract', number: contractNum, consumed: contractNum != null }
     );
   } else {
     let visuals = [];
@@ -3928,6 +4063,9 @@ function bindApp() {
       }
     });
   });
+
+  const ordersSearch = $('orders-search');
+  if (ordersSearch) ordersSearch.addEventListener('input', () => { if (currentUser) renderOrders(); });
 
   const clientMap = { 'client-name': 'name', 'client-phone': 'phone', 'client-address': 'address', 'client-comment': 'comment' };
   Object.keys(clientMap).forEach(id => {
