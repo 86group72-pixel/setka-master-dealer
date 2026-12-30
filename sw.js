@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sm-dealer-v25';
+const CACHE_VERSION = 'sm-dealer-v26';
 const ASSETS = [
   'index.html',
   'manifest.webmanifest',
@@ -33,6 +33,37 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+self.addEventListener('push', event => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: 'СеткаМастер', body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'СеткаМастер';
+  const options = {
+    body: data.body || '',
+    icon: data.icon || 'icon-192.png',
+    badge: data.badge || 'icon-192.png',
+    data: { url: data.url || './' },
+    tag: data.tag || undefined,
+    renotify: !!data.tag
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil((async () => {
+    const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of all) {
+      if ('focus' in client) {
+        try { await client.focus(); return; } catch (e) { /* ignore */ }
+      }
+    }
+    if (clients.openWindow) await clients.openWindow(target);
+  })());
 });
 self.addEventListener('fetch', event => {
   const req = event.request;
