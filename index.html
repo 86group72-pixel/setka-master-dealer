@@ -2856,6 +2856,7 @@ async function submitOrder() {
     }
     db.orders.push(order);
     db.carts[currentUser.id] = [];
+    db.cartClients[currentUser.id] = { name: '', phone: '', address: '', comment: '' };
     clearCurrentDraft();
     saveDb();
     syncUserState();
