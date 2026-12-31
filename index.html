@@ -234,6 +234,9 @@
   .cut-card { margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid; }
   .cut-table { width: 100%; border-collapse: collapse; }
   .cut-table td { border: 1px solid #333; padding: 4px 8px; font-size: 9pt; vertical-align: top; }
+  .cut-table tr.cut-height-row td { font-weight: 800; }
+  .cut-table tr.cut-height-row td.cut-height-label { font-size: 17px; vertical-align: middle; }
+  .cut-table tr.cut-height-row td.cut-height-value { font-size: 30px; line-height: 1.05; padding: 10px 8px; text-align: right; white-space: nowrap; vertical-align: middle; }
   .cut-title { text-align:center; font-size:12.5pt; font-weight:700; letter-spacing:0.3px; }
   .cut-no { font-size:18pt; font-weight:800; letter-spacing:0.5px; }
   .sketch-cell { width: 118px; text-align: center; vertical-align: middle; padding: 4px; }
@@ -3818,8 +3821,23 @@ async function testPushNotification() {
   }
 }
 
+function enhanceCuttingMapHeightRows() {
+  const area = $('doc-area');
+  if (!area) return;
+  area.querySelectorAll('.cut-table tr').forEach(tr => {
+    const cells = tr.children;
+    if (!cells || cells.length < 2) return;
+    const label = String(cells[0].textContent || '').replace(/\s+/g, ' ').trim();
+    if (/^(Ткань|Сетка).*высота/i.test(label)) {
+      tr.classList.add('cut-height-row');
+      cells[0].classList.add('cut-height-label');
+      cells[1].classList.add('cut-height-value');
+    }
+  });
+}
 function openDocModal(html, fileName, shareText, meta = {}) {
   $('doc-area').innerHTML = html;
+  if (meta.kind === 'cutting') enhanceCuttingMapHeightRows();
   $('doc-modal').hidden = false;
   $('doc-modal').scrollTop = 0;
   docCurrent = { fileName, shareText, ...meta };
