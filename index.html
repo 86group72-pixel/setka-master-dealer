@@ -5,13 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0B4E9B">
 <title>СеткаМастер</title>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="СеткаМастер">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" type="image/png" href="icon-192.png">
 <style>
   :root {
     --blue: #0B4E9B;
@@ -74,6 +67,7 @@
   .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { border: 2px solid var(--border); background: #fff; border-radius: 999px; padding: 10px 16px; font-size: 14px; font-weight: 700; color: var(--text); }
   .chip.active { border-color: var(--blue); background: var(--blue); color: #fff; }
+  .chip[disabled] { opacity: .35; cursor: not-allowed; }
 
   .card-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .variant { border: 2px solid var(--border); background: #fff; border-radius: 14px; padding: 12px; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--text); text-align: center; }
@@ -205,8 +199,8 @@
   .docdoc { padding: 0; }
   .doc-head { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #0B4E9B; padding-bottom: 12px; margin-bottom: 18px; }
   .doc-logo { width: 120px; max-width: 38%; height: auto; border-radius: 8px; }
-  .doc-company { font-size: 12px; color: #333; }
-  .doc-company-name { font-size: 18px; font-weight: 800; color: #0B4E9B; margin-bottom: 2px; }
+  .doc-company { font-size: 12px; color: #333; line-height: 1.45; flex: 1; min-width: 0; }
+  .doc-company-name { font-size: 14px; font-weight: 700; color: #111; margin-bottom: 2px; }
   .docdoc h1 { font-size: 22px; margin: 0 0 4px; color: #0B4E9B; }
   .doc-sub { color: #555; font-size: 13px; margin-bottom: 14px; }
   .doc-to { font-size: 13px; margin: 0 0 14px; line-height: 1.55; }
@@ -391,6 +385,12 @@
       <div class="hint" id="handle-hint" style="margin-top: 8px;"></div>
     </div>
 
+    <div class="card" id="sash-card" hidden>
+      <h3>Створка</h3>
+      <div class="chip-row" id="sash-chips"></div>
+      <div class="hint" id="sash-hint" style="margin-top: 8px;"></div>
+    </div>
+
     <div class="card">
       <h3>Размеры</h3>
       <div class="field-row">
@@ -523,7 +523,7 @@
           <option value="assembler">Сборщик</option>
         </select>
       </div>
-      <div class="field"><label for="new-user-phone">Телефон (необязательно)</label><input type="tel" id="new-user-phone" autocomplete="off"></div>
+      <div class="field"><label for="new-user-phone">Телефон</label><input type="tel" id="new-user-phone" autocomplete="off" inputmode="tel" placeholder="+7 (___) ___-__-__"></div>
       <div class="field"><label for="new-user-org">Организация (необязательно)</label><input type="text" id="new-user-org" autocomplete="off"></div>
       <div class="error" id="new-user-error"></div>
       <button class="btn small" id="create-user-btn">Создать пользователя</button>
@@ -549,7 +549,7 @@
     </div>
 
     <div class="card" id="owner-company-card" hidden>
-      <h2>Реквизиты исполнителя</h2>
+      <h2>Реквизиты компании</h2>
       <div class="hint" id="company-card-hint" style="margin-bottom:10px;">Используются в договоре и КП.</div>
       <div class="field"><label for="company-name">Название</label><input type="text" id="company-name" autocomplete="off" placeholder="СеткаМастер"></div>
       <div class="field"><label for="company-legal">ИП / ООО, ФИО</label><input type="text" id="company-legal" autocomplete="off"></div>
@@ -565,7 +565,7 @@
 
     <div class="card" id="partner-company-card" hidden>
       <h2>Реквизиты партнёра</h2>
-      <div class="hint" style="margin-bottom:10px;">Используются в КП и договорах вашей ветки. Логотип и название «СеткаМастер» остаются.</div>
+      <div class="hint" style="margin-bottom:10px;">ФИО и телефон меняет только Владелец или Суперадмин. Вы можете изменить адрес.</div>
       <div class="field"><label for="partner-legal">ФИО</label><input type="text" id="partner-legal" autocomplete="off"></div>
       <div class="field"><label for="partner-phone">Телефон</label><input type="tel" id="partner-phone" autocomplete="off"></div>
       <div class="field"><label for="partner-address">Адрес</label><input type="text" id="partner-address" autocomplete="off"></div>
@@ -574,7 +574,7 @@
 
     <div class="card" id="dealer-company-card" hidden>
       <h2>Мои данные</h2>
-      <div class="hint" style="margin-bottom:10px;">Используются в ваших КП и договорах.</div>
+      <div class="hint" style="margin-bottom:10px;">ФИО и телефон меняет только Владелец или Суперадмин. Вы можете изменить адрес.</div>
       <div class="field"><label for="dealer-name">ФИО</label><input type="text" id="dealer-name" autocomplete="off"></div>
       <div class="field"><label for="dealer-phone">Телефон</label><input type="tel" id="dealer-phone" autocomplete="off"></div>
       <div class="field"><label for="dealer-address">Адрес</label><input type="text" id="dealer-address" autocomplete="off"></div>
@@ -623,11 +623,6 @@
 </div>
 
 <div id="toast" class="toast" hidden></div>
-
-<div id="update-banner" class="update-banner" hidden>
-  <span>Доступна новая версия</span>
-  <button id="update-app-btn" type="button">Обновить</button>
-</div>
 
 <script>
 'use strict';
@@ -768,15 +763,24 @@ function currentDirectionLabel() {
   return o ? o.label : '';
 }
 const HANDLE_OPTIONS = [
-  { value: 'both_handles', label: 'Ручки с двух сторон' },
-  { value: 'both_recesses', label: 'Выемки с двух сторон' },
-  { value: 'front_handle', label: 'Ручка спереди, выемка сзади' },
+  { value: 'none', label: 'Нет' },
+  { value: 'front', label: 'С лицевой стороны' },
+  { value: 'back', label: 'С обратной стороны' },
+];
+const SASH_OPTIONS = [
+  { value: 'none', label: 'Без выемки' },
+  { value: 'front', label: 'С лицевой стороны' },
+  { value: 'back', label: 'С обратной стороны' },
 ];
 function hasHandleChoice() {
   return state.cat === 'mesh' || state.cat === 'partition' || state.cat === 'mansard';
 }
 function currentHandleLabel() {
   const o = HANDLE_OPTIONS.find(x => x.value === state.handle);
+  return o ? o.label : '';
+}
+function currentSashLabel() {
+  const o = SASH_OPTIONS.find(x => x.value === state.sash);
   return o ? o.label : '';
 }
 
@@ -788,7 +792,8 @@ const state = {
   profileColorIdx: 0,
   fabricColor: 'Белый',
   direction: 'left',
-  handle: 'both_handles',
+  handle: 'none',
+  sash: 'none',
   lowerThreshold: false,
   width: 0,
   height: 0,
@@ -1052,7 +1057,7 @@ async function sbAuthPost(path, body) {
 }
 
 async function sbSignIn(email, password) {
-  const data = await sbAuthPost('/auth/v1/token?grant_type=password', { email, password });
+  const data = await sbAuthPost('/auth/v1/token?grant_type=password', { email: normalizeEmail(email), password });
   applySbSession(data);
   return data.user;
 }
@@ -1267,7 +1272,7 @@ async function cloudRestoreSession() {
 }
 
 async function cloudSignIn(email, password) {
-  await sbSignIn(email, password);
+  await sbSignIn(normalizeEmail(email), password);
   const authUser = sbSession && sbSession.user;
   if (!authUser || !authUser.id) throw new Error('Не удалось получить данные пользователя');
   await cloudLoadAll();
@@ -1305,17 +1310,50 @@ async function hashPassword(pw, salt) {
   return fallbackHash(str);
 }
 function isEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim()); }
+function normalizeEmail(v) { return String(v || '').trim().toLowerCase(); }
+function phoneDigitsRu(value) {
+  let d = String(value || '').replace(/\D/g, '');
+  if (d.startsWith('8')) d = '7' + d.slice(1);
+  if (d && !d.startsWith('7')) d = '7' + d;
+  return d.slice(0, 11);
+}
+function formatPhoneRu(value) {
+  const d = phoneDigitsRu(value);
+  if (!d) return '';
+  let out = '+7';
+  if (d.length > 1) out += ' (' + d.slice(1, 4);
+  if (d.length >= 4) out += ')';
+  if (d.length > 4) out += ' ' + d.slice(4, 7);
+  if (d.length > 7) out += '-' + d.slice(7, 9);
+  if (d.length > 9) out += '-' + d.slice(9, 11);
+  return out;
+}
+function isValidPhoneRu(value) {
+  return phoneDigitsRu(value).length === 11;
+}
+function bindPhoneMask(id) {
+  const el = $(id);
+  if (!el || el.dataset.phoneMaskBound) return;
+  el.dataset.phoneMaskBound = '1';
+  el.addEventListener('input', () => {
+    const raw = el.value;
+    el.value = formatPhoneRu(raw);
+  });
+  el.addEventListener('blur', () => {
+    if (el.value.trim()) el.value = formatPhoneRu(el.value);
+  });
+}
 function findUserByEmail(email) {
-  const e = String(email || '').trim().toLowerCase();
-  return db.users.find(u => String(u.email || '').toLowerCase() === e) || null;
+  const e = normalizeEmail(email);
+  return db.users.find(u => normalizeEmail(u.email) === e) || null;
 }
 async function createUser({ email, password, name, role, phone, org, markup, ownerId, parentId }) {
   const data = await sbAdminAction('create_user', {
-    email: String(email || '').trim(),
+    email: normalizeEmail(email),
     password: String(password || ''),
     name: String(name || '').trim(),
     role: role || 'measurer',
-    phone: String(phone || '').trim(),
+    phone: formatPhoneRu(phone),
     org: String(org || '').trim(),
     markup: Number(markup) || 0,
     ownerId: ownerId || (currentUser ? currentUser.id : null),
@@ -1346,19 +1384,63 @@ function brandCompanyName() {
 function globalRequisites() {
   return { ...DEFAULT_COMPANY, ...companyInfo() };
 }
+function resolveBranchOwner(user) {
+  if (!user) return null;
+  const users = (db && Array.isArray(db.users)) ? db.users : [];
+  const superOwner = users.find(u => u.role === 'superowner') || null;
+  if (user.role === 'superadmin') return superOwner || user;
+  if (user.role === 'superowner') return user;
+  if (user.role === 'owner' || user.role === 'dealer') return user;
+  let branch = user.ownerId ? users.find(u => u.id === user.ownerId) : null;
+  let guard = 0;
+  while (branch && !['superowner', 'owner', 'dealer'].includes(branch.role) && guard++ < 5) {
+    branch = branch.ownerId ? users.find(u => u.id === branch.ownerId) : null;
+  }
+  return branch || superOwner || null;
+}
+function documentOrgInfo(user) {
+  const owner = resolveBranchOwner(user);
+  const company = globalRequisites();
+  if (!owner) {
+    return { name: company.legal || '', address: company.address || '', phone: company.phone || '', kind: 'owner' };
+  }
+  const r = owner.requisites || {};
+  if (owner.role === 'dealer') {
+    return {
+      name: String(owner.name || '').trim(),
+      address: String(r.address || '').trim(),
+      phone: formatPhoneRu(owner.phone || r.phone || ''),
+      kind: 'dealer',
+    };
+  }
+  if (owner.role === 'owner') {
+    return {
+      name: String(owner.name || '').trim(),
+      address: String(r.address || '').trim(),
+      phone: formatPhoneRu(owner.phone || r.phone || ''),
+      kind: 'partner',
+    };
+  }
+  return {
+    name: String(owner.name || '').trim(),
+    address: String(company.address || '').trim(),
+    phone: formatPhoneRu(company.phone || ''),
+    kind: 'owner',
+  };
+}
 function partnerRequisitesFor(user) {
-  const base = globalRequisites();
   const r = (user && user.requisites) || {};
   return {
     name: brandCompanyName(),
     legal: String((user && user.name) || r.legal || '').trim(),
     inn: '',
     ogrn: '',
-    address: String(r.address || (user && user.org) || base.address || '').trim(),
-    city: String(r.city || '').trim(),
-    phone: String((user && user.phone) || r.phone || base.phone || '').trim(),
-    email: String((user && user.email) || r.email || base.email || '').trim(),
+    address: String(r.address || '').trim(),
+    city: '',
+    phone: formatPhoneRu((user && user.phone) || r.phone || ''),
+    email: '',
     bank: '',
+    person: String((user && user.name) || '').trim(),
   };
 }
 function dealerRequisitesFor(user) {
@@ -1370,25 +1452,27 @@ function dealerRequisitesFor(user) {
     ogrn: '',
     address: String(r.address || '').trim(),
     city: String(r.city || '').trim(),
-    phone: String((user && user.phone) || r.phone || '').trim(),
-    email: String((user && user.email) || r.email || '').trim(),
+    phone: formatPhoneRu((user && user.phone) || r.phone || ''),
+    email: '',
     bank: '',
+    person: String((user && user.name) || '').trim(),
   };
 }
 function requisitesForUser(user) {
-  if (!user) return globalRequisites();
+  if (!user) {
+    const c = globalRequisites();
+    const owner = (db && db.users || []).find(u => u.role === 'superowner');
+    return { ...c, email: '', person: owner ? (owner.name || '') : '' };
+  }
   if (user.role === 'dealer') return dealerRequisitesFor(user);
-  if (user.role === 'owner') return partnerRequisitesFor(user);
-  if (user.role === 'superadmin' || user.role === 'superowner') return globalRequisites();
-  const branchId = userOwnerId(user);
-  const branch = branchId && db ? db.users.find(u => u.id === branchId) : null;
-  if (branch && branch.role === 'owner') return partnerRequisitesFor(branch);
-  if (branch && branch.role === 'dealer') return dealerRequisitesFor(branch);
-  return globalRequisites();
+  const owner = resolveBranchOwner(user);
+  if (owner && owner.role === 'owner') return partnerRequisitesFor(owner);
+  const c = globalRequisites();
+  return { ...c, email: '', person: owner ? (owner.name || '') : '' };
 }
 function organizationLineForUser(user) {
-  const c = requisitesForUser(user);
-  return [brandCompanyName(), c.address, c.phone].filter(Boolean).join(', ');
+  const org = documentOrgInfo(user);
+  return [org.name, org.address, org.phone].filter(Boolean).join(', ');
 }
 
 /* ============ Авторизация ============ */
@@ -1452,7 +1536,7 @@ function showAppLock(user) {
   setTimeout(() => { const f = $('app-lock-pin'); if (f) f.focus(); }, 60);
 }
 async function handleSetup() {
-  const email = $('setup-email').value.trim();
+  const email = normalizeEmail($('setup-email').value);
   const name = $('setup-name').value.trim();
   const pass = $('setup-pass').value;
   const pass2 = $('setup-pass2').value;
@@ -1468,7 +1552,7 @@ async function handleSetup() {
   enterApp(user);
 }
 async function handleLogin() {
-  const email = $('login-email').value.trim();
+  const email = normalizeEmail($('login-email').value);
   const pass = $('login-pass').value;
   if (!isEmail(email)) return showAuthError('login-error', 'Укажите корректный e-mail.');
   if (!pass) return showAuthError('login-error', 'Введите пароль.');
@@ -1871,7 +1955,8 @@ function renderCategoryChips() {
     state.fabricIdx = 0;
     state.profileColorIdx = 0;
     state.direction = 'left';
-    state.handle = HANDLE_OPTIONS[0].value;
+    state.handle = 'none';
+    state.sash = 'none';
     state.lowerThreshold = false;
     const d = defaultSizes();
     state.width = d[0]; state.height = d[1];
@@ -1975,18 +2060,44 @@ function renderThreshold() {
   }
 }
 function renderHandles() {
-  const card = $('handle-card');
-  if (!hasHandleChoice()) { card.hidden = true; return; }
-  card.hidden = false;
-  if (!HANDLE_OPTIONS.some(o => o.value === state.handle)) state.handle = HANDLE_OPTIONS[0].value;
-  $('handle-chips').innerHTML = HANDLE_OPTIONS.map(o => `<button class="chip ${o.value === state.handle ? 'active' : ''}" data-handle="${o.value}">${o.label}</button>`).join('');
-  $('handle-hint').textContent = state.handle === 'front_handle'
-    ? 'Спереди — ручка, с обратной стороны — выемка.'
-    : (state.handle === 'both_recesses' ? 'С обеих сторон — выемки.' : 'С обеих сторон — ручки.');
+  const handleCard = $('handle-card');
+  const sashCard = $('sash-card');
+  if (!handleCard || !sashCard) return;
+  if (!hasHandleChoice()) { handleCard.hidden = true; sashCard.hidden = true; return; }
+  if (!HANDLE_OPTIONS.some(o => o.value === state.handle)) state.handle = 'none';
+  if (!SASH_OPTIONS.some(o => o.value === state.sash)) state.sash = 'none';
+  if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
+  handleCard.hidden = false;
+  sashCard.hidden = false;
+  $('handle-chips').innerHTML = HANDLE_OPTIONS.map(o => {
+    const blocked = o.value !== 'none' && o.value === state.sash;
+    return `<button class="chip ${o.value === state.handle ? 'active' : ''}" data-handle="${o.value}" ${blocked ? 'disabled' : ''}>${o.label}</button>`;
+  }).join('');
+  $('sash-chips').innerHTML = SASH_OPTIONS.map(o => {
+    const blocked = o.value !== 'none' && o.value === state.handle;
+    return `<button class="chip ${o.value === state.sash ? 'active' : ''}" data-sash="${o.value}" ${blocked ? 'disabled' : ''}>${o.label}</button>`;
+  }).join('');
+  $('handle-hint').textContent = state.handle === 'none'
+    ? 'Ручка не выбрана.'
+    : `Ручка с ${state.handle === 'front' ? 'лицевой' : 'обратной'} стороны.`;
+  $('sash-hint').textContent = state.sash === 'none'
+    ? 'Створка без выемки.'
+    : `Выемка с ${state.sash === 'front' ? 'лицевой' : 'обратной'} стороны.`;
   document.querySelectorAll('#handle-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.disabled) return;
     state.handle = btn.dataset.handle;
+    if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
     renderHandles();
     renderPrice();
+    saveDraft();
+  }));
+  document.querySelectorAll('#sash-chips .chip').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.disabled) return;
+    state.sash = btn.dataset.sash;
+    if (state.sash !== 'none' && state.sash === state.handle) state.handle = 'none';
+    renderHandles();
+    renderPrice();
+    saveDraft();
   }));
 }
 function renderFabricCard() {
@@ -2024,7 +2135,7 @@ function validateDimensions() {
     }
   }
   const retail = getRetailPrice();
-  if (c.priceMode === 'pricebook' && retail == null && priceBook.failed[c.pb]) return 'Прайс-книга недоступна — проверьте файлы.';
+  if (c.priceMode === 'pricebook' && retail == null && priceBook.failed[c.pb]) return 'Прайс-книга недоступна — проверьте файлы .';
   if (c.priceMode === 'pricebook' && retail == null && !priceBook.cats[c.pb]) return ''; // loading
   if (c.priceMode === 'pricebook' && retail == null) return 'Для выбранного размера цена не указана.';
   if (c.priceMode === 'formula' && retail == null) return 'Не удалось рассчитать цену.';
@@ -2036,7 +2147,7 @@ let draftSaveTimer = null;
 let draftTrackingReady = false;
 const DRAFT_VISITS_KEY = 'sm-draft-visits-v1';
 function currentDraftSnapshot() {
-  return { cat: state.cat, variantIdx: state.variantIdx, fabricIdx: state.fabricIdx, profileColorIdx: state.profileColorIdx, fabricColor: state.fabricColor, direction: state.direction, handle: state.handle, lowerThreshold: !!state.lowerThreshold, width: state.width, height: state.height };
+  return { cat: state.cat, variantIdx: state.variantIdx, fabricIdx: state.fabricIdx, profileColorIdx: state.profileColorIdx, fabricColor: state.fabricColor, direction: state.direction, handle: state.handle, sash: state.sash, lowerThreshold: !!state.lowerThreshold, width: state.width, height: state.height };
 }
 function draftSignature(d) {
   if (!d) return '';
@@ -2056,7 +2167,7 @@ function writeDraftVisits(map) {
 function resetDraftStateToDefault() {
   state.cat = 'mosquito'; state.variantIdx = 0; state.fabricIdx = 0;
   state.profileColorIdx = 0; state.fabricColor = 'Белый'; state.direction = 'left';
-  state.handle = HANDLE_OPTIONS[0].value; state.lowerThreshold = false; state.width = 0; state.height = 0;
+  state.handle = 'none'; state.sash = 'none'; state.lowerThreshold = false; state.width = 0; state.height = 0;
 }
 function resetDraftVisitState(uid = currentUser && currentUser.id) {
   if (!uid) return;
@@ -2126,7 +2237,9 @@ function restoreDraft() {
   state.profileColorIdx = Math.max(0, Math.min(Number(d.profileColorIdx) || 0, Math.max(0, pal.length - 1)));
   state.fabricColor = d.fabricColor || 'Белый';
   state.direction = d.direction || 'left';
-  state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : HANDLE_OPTIONS[0].value;
+  state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : 'none';
+  state.sash = SASH_OPTIONS.some(o => o.value === d.sash) ? d.sash : 'none';
+  if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
   state.lowerThreshold = (state.cat === 'mesh' || state.cat === 'partition') && d.lowerThreshold === true;
   state.width = Number.isFinite(Number(d.width)) ? Number(d.width) : 0;
   state.height = Number.isFinite(Number(d.height)) ? Number(d.height) : 0;
@@ -2156,12 +2269,20 @@ function findOwnerName(user) {
   const o = db.users.find(u => u.id === user.ownerId);
   return o ? (o.name || o.email || '') : '';
 }
+function orderBranchOwnerId(user) {
+  if (!user) return null;
+  if (user.role === 'dealer') {
+    const owner = db && Array.isArray(db.users) ? db.users.find(u => u.role === 'superowner') : null;
+    return owner ? owner.id : user.id;
+  }
+  return userOwnerId(user) || user.id;
+}
 function orderOwnerId(order) {
   if (!order) return null;
   if (order.ownerId) return order.ownerId;
   if (order.userId) {
     const u = db.users.find(x => x.id === order.userId);
-    if (u) return userOwnerId(u);
+    if (u) return orderBranchOwnerId(u);
   }
   return null;
 }
@@ -2486,7 +2607,9 @@ function visualForCurrent() {
     matIndex,
     optIndex,
     direction: state.direction || 'left',
-    handle: state.handle || 'both_handles',
+    handle: state.handle === 'none' ? 'both_recesses' : (state.handle === 'front' ? 'front_handle' : 'both_handles'),
+    handleSide: state.handle,
+    sashSide: state.sash,
     lowThreshold: (c.id === 'mesh' || c.id === 'partition') && !!state.lowerThreshold,
     noFrame: c.id === 'curtain',
     fabricColor: fc,
@@ -2544,12 +2667,14 @@ function visualForItem(it) {
     else if (/Вправо/i.test(dirText)) dir = 'right';
     else if (/Влево/i.test(dirText)) dir = 'left';
   }
-  let handle = base.handle || 'both_handles';
+  let handle = base.handle || 'both_recesses';
   const handleMatch = String(it.handleLabel || details || '');
-  if (handleMatch) {
-    if (/Выемк[аи]\s+с\s+двух\s+сторон/i.test(handleMatch)) handle = 'both_recesses';
-    else if (/Ручка\s+спереди/i.test(handleMatch)) handle = 'front_handle';
-    else if (/Ручки\s+с\s+двух\s+сторон/i.test(handleMatch)) handle = 'both_handles';
+  if (it.handleValue) {
+    handle = it.handleValue === 'none' ? 'both_recesses' : (it.handleValue === 'front' ? 'front_handle' : 'both_handles');
+  } else if (handleMatch) {
+    if (/Выемк[аи]\s+с\s+двух\s+сторон/i.test(handleMatch) || /ручка:\s*Нет/i.test(handleMatch)) handle = 'both_recesses';
+    else if (/Ручка\s+спереди/i.test(handleMatch) || /ручка:\s*С\s+лицевой/i.test(handleMatch)) handle = 'front_handle';
+    else if (/Ручки\s+с\s+двух\s+сторон/i.test(handleMatch) || /ручка:\s*С\s+обратной/i.test(handleMatch)) handle = 'both_handles';
   }
   if ((cat === 'mesh' || cat === 'partition') && !variant.includes('Двухстворчатая')) {
     optIndex = (dir === 'up' || dir === 'down') ? 2 : 0;
@@ -2563,6 +2688,8 @@ function visualForItem(it) {
     matIndex, optIndex,
     direction: dir,
     handle,
+    handleSide: it.handleValue || base.handleSide || '',
+    sashSide: it.sashValue || base.sashSide || '',
     lowThreshold: (cat === 'mesh' || cat === 'partition') && (it.lowerThreshold === true || base.lowThreshold === true || details.includes('низкий порог')),
     noFrame: cat === 'curtain',
     fabricColor: fabricForShow,
@@ -2584,11 +2711,29 @@ function assemblyDirectionFromLabel(label, fallback) {
   return fallback || 'left';
 }
 function assemblyHandleValueFromItem(item) {
+  if (item && item.handleValue && HANDLE_OPTIONS.some(o => o.value === item.handleValue)) return item.handleValue;
   const source = item.handleLabel || (String(item.details || '').match(/ручка:\s*([^·]+)/) || [])[1] || '';
-  if (/Выемк/i.test(source)) return 'both_recesses';
-  if (/спереди/i.test(source)) return 'front_handle';
-  if (/Ручк/i.test(source)) return 'both_handles';
-  return 'both_handles';
+  if (/С\s+лицевой/i.test(source)) return 'front';
+  if (/С\s+обратной/i.test(source)) return 'back';
+  if (/Выемк/i.test(source) || /Ручк/i.test(source)) return 'none';
+  return 'none';
+}
+function assemblySashValueFromItem(item) {
+  if (item && item.sashValue && SASH_OPTIONS.some(o => o.value === item.sashValue)) return item.sashValue;
+  const source = item.sashLabel || (String(item.details || '').match(/створка:\s*([^·]+)/) || [])[1] || '';
+  if (/С\s+лицевой/i.test(source)) return 'front';
+  if (/С\s+обратной/i.test(source)) return 'back';
+  return 'none';
+}
+function assemblyHandleSashConfig(item) {
+  const handleVal = assemblyHandleValueFromItem(item);
+  const sashVal = assemblySashValueFromItem(item);
+  const cfg = { handle: 'none' };
+  if (handleVal === 'front') { cfg.handle = 'plastic'; cfg.handleSide = 'mount'; }
+  else if (handleVal === 'back') { cfg.handle = 'plastic'; cfg.handleSide = 'opposite'; }
+  if (sashVal === 'front') cfg.holeType = 'fromTheSideOfTheMount';
+  else if (sashVal === 'back') cfg.holeType = 'fromTheOppositeSideOfTheMount';
+  return cfg;
 }
 function assemblyCutConfigForItem(item) {
   if (!item) return null;
@@ -2597,9 +2742,7 @@ function assemblyCutConfigForItem(item) {
   const widthMm = Math.round(Number(item.width) || 0);
   const heightMm = Math.round(Number(item.height) || 0);
   const base = { widthMm, heightMm, quantity: 1, profileColor: item.profileColor || 'Белый', packaging: 'cardboard' };
-  const handleVal = assemblyHandleValueFromItem(item);
-  const handleCfg = handleVal === 'both_handles' ? { handle: 'plastic', handleSide: 'both' }
-    : (handleVal === 'front_handle' ? { handle: 'plastic', handleSide: 'opposite' } : { handle: 'none' });
+  const handleCfg = assemblyHandleSashConfig(item);
   if (cat === 'mesh') {
     const isDouble = /Двух/i.test(variantName);
     const dir = isDouble ? 'center' : assemblyDirectionFromLabel(item.directionName, 'left');
@@ -2654,8 +2797,14 @@ function makeCartItem() {
   const dir = currentDirectionLabel();
   if (dir) parts.push(dir);
   const handleLabel = hasHandleChoice() ? currentHandleLabel() : '';
-  if (handleLabel) parts.push('ручка: ' + handleLabel);
+  const sashLabel = hasHandleChoice() ? currentSashLabel() : '';
+  if (hasHandleChoice()) {
+    parts.push('ручка: ' + (handleLabel || 'Нет'));
+    parts.push('створка: ' + (sashLabel || 'Без выемки'));
+  }
   if ((state.cat === 'mesh' || state.cat === 'partition') && state.lowerThreshold) parts.push('низкий порог');
+  const handleValue = hasHandleChoice() ? state.handle : '';
+  const sashValue = hasHandleChoice() ? state.sash : '';
   const item = {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
@@ -2665,6 +2814,9 @@ function makeCartItem() {
     profileColor: profile.name,
     directionName: dir,
     handleLabel,
+    sashLabel,
+    handleValue,
+    sashValue,
     lowerThreshold: (state.cat === 'mesh' || state.cat === 'partition') && !!state.lowerThreshold,
     visual: visualForCurrent(),
     width: state.width,
@@ -2675,7 +2827,7 @@ function makeCartItem() {
     qty: 1,
     createdAt: new Date().toISOString(),
   };
-  const draft = { catId: c.id, variantName: v.name, width: state.width, height: state.height, profileColor: profile.name, directionName: dir, handleLabel, lowerThreshold: (state.cat === 'mesh' || state.cat === 'partition') && !!state.lowerThreshold };
+  const draft = { catId: c.id, variantName: v.name, width: state.width, height: state.height, profileColor: profile.name, directionName: dir, handleLabel, sashLabel, handleValue, sashValue, lowerThreshold: (state.cat === 'mesh' || state.cat === 'partition') && !!state.lowerThreshold };
   const cutCfg = assemblyCutConfigForItem(draft);
   item.assemblyPrice = assemblyWageForItem({ ...draft, cutConfig: cutCfg });
   return item;
@@ -2776,11 +2928,22 @@ async function sendOrderToMax(order) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: buildOrderMessage(order) }),
     });
-    const data = await r.json().catch(() => ({}));
+    const text = await r.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+    if (!r.ok || data.ok === false) console.warn('MAX send failed:', r.status, text);
     return r.ok && data.ok !== false;
   } catch (e) {
     console.warn('MAX send failed:', e);
     return false;
+  }
+}
+async function requestOrderPush(orderId) {
+  if (!sbSession || !orderId) return;
+  try {
+    await sbRequest('/functions/v1/send-push', { method: 'POST', body: { orderId } });
+  } catch (e) {
+    console.warn('order push:', e);
   }
 }
 async function submitOrder() {
@@ -2803,7 +2966,7 @@ async function submitOrder() {
     id: 'ord-' + now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
     num: nextOrderNum,
     userId: currentUser.id,
-    ownerId: userOwnerId(currentUser) || currentUser.id,
+    ownerId: orderBranchOwnerId(currentUser),
     userName: currentUser.name || currentUser.email,
     userEmail: currentUser.email,
     userPhone: currentUser.phone || '',
@@ -2865,7 +3028,9 @@ async function submitOrder() {
     renderOrders();
     switchTab('orders');
     toast('Заказ № ' + order.num + ' сформирован');
+    const pushPromise = requestOrderPush(order.id);
     const ok = await sendOrderToMax(order);
+    await pushPromise;
     order.maxSent = ok;
     try { await sbRpc('set_order_sent', { p_order_id: order.id, p_sent: ok }); } catch (e) { console.warn('set_order_sent:', e); }
     saveDb();
@@ -3004,22 +3169,34 @@ function renderOrders() {
 }
 
 /* ============ Печатные формы ============ */
-function docHeaderHtml() {
+function docHeaderHtml(org) {
+  const company = org && (org.name || org.address || org.phone)
+    ? `<div class="doc-company">
+        ${org.name ? `<div class="doc-company-name">${esc(org.name)}</div>` : ''}
+        ${org.address ? `<div>${esc(org.address)}</div>` : ''}
+        ${org.phone ? `<div>${esc(org.phone)}</div>` : ''}
+      </div>`
+    : '';
   return `<div class="doc-head">
     <img class="doc-logo" src="${logoDataUrl}" alt="СеткаМастер">
+    ${company}
   </div>`;
+}
+function showsExecutorLine(docUser) {
+  return !!docUser && docUser.role !== 'superowner' && docUser.role !== 'owner';
 }
 function buildKpHtml(src, docUser = currentUser, visuals = []) {
   const isDealerDoc = !!(docUser && docUser.role === 'dealer');
-  const c = requisitesForUser(docUser);
+  const c = (src && src.requisites) || requisitesForUser(docUser);
+  const org = (src && src.orgHeader) || documentOrgInfo(docUser);
   const items = src.items || [];
   const total = src.total != null ? src.total : cartTotal(items);
   const client = src.client || {};
   const dateStr = fmtDate(src.date);
   const docCity = isDealerDoc ? String(c.city || '').trim() : '';
   const num = src.number ? `№ ${esc(src.number)} ` : '';
-  const authorName = (docUser && (docUser.name || docUser.email)) || '________________';
-  const authorPhone = (docUser && docUser.phone) || '';
+  const authorName = (docUser && docUser.name) || '________________';
+  const authorPhone = formatPhoneRu((docUser && docUser.phone) || '');
   const toParts = [];
   if (client.name) toParts.push(`Кому: ${esc(client.name)}`);
   if (client.phone) toParts.push(`Телефон: ${esc(client.phone)}`);
@@ -3043,11 +3220,14 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
       </div>
     </div>`;
   }).join('');
+  const execLine = showsExecutorLine(docUser)
+    ? `<div class="doc-to"><b>Исполнитель:</b> ${esc(authorName)}${authorPhone ? ' · тел.: ' + esc(authorPhone) : ''}</div>`
+    : '';
   return `<div class="docdoc">
-    ${docHeaderHtml()}
+    ${docHeaderHtml(org)}
     <h1>Коммерческое предложение</h1>
     <div class="doc-sub">${num}от ${dateStr}${docCity ? ' · г. ' + esc(docCity) : ''}</div>
-    <div class="doc-to"><b>Исполнитель:</b> ${esc(authorName)}${authorPhone ? ' · тел.: ' + esc(authorPhone) : ''}</div>
+    ${execLine}
     ${toParts.length ? `<div class="doc-to">${toParts.join('<br>')}</div>` : ''}
     <table class="doc-table">
       <thead><tr><th>№</th><th>Наименование и характеристики</th><th>Размер, мм</th><th>Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма, ₽</th></tr></thead>
@@ -3056,7 +3236,6 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
     </table>
     ${visualsHtml ? `<div class="kp-visuals"><div class="kp-visuals-title">Внешний вид изделий</div>${visualsHtml}</div>` : ''}
     <div class="doc-note">Срок действия предложения — 14 дней. Стоимость указана с монтажом и установкой. Доставка не включена в стоимость, если не согласовано иное.</div>
-    <div class="doc-foot">${[c.phone, c.email].filter(Boolean).map(esc).join(' · ')}</div>
     <div class="doc-fine">Настоящее коммерческое предложение не является публичной офертой.</div>
   </div>`;
 }
@@ -3074,11 +3253,11 @@ function buildContractSnapshot(src, docUser) {
     total: Number(src && src.total) || 0,
     docUser: {
       id: user.id || '',
-      name: user.name || user.email || '',
+      name: user.name || '',
       phone: user.phone || '',
-      email: user.email || '',
       role: user.role || '',
     },
+    orgHeader: JSON.parse(JSON.stringify(documentOrgInfo(user) || {})),
     requisites: JSON.parse(JSON.stringify(req || {})),
     brandName: brandCompanyName(),
     savedAt: new Date().toISOString(),
@@ -3092,29 +3271,26 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   const client = src.client || {};
   const isDealerDoc = !!(docUser && docUser.role === 'dealer');
   const c = (src && src.requisites) || requisitesForUser(docUser);
+  const org = (src && src.orgHeader) || documentOrgInfo(docUser);
   const dateStr = fmtDate(src.date);
   const docCity = isDealerDoc ? String(c.city || '').trim() : '';
   const isDraft = src.number == null || src.number === '';
   const num = isDraft ? '____' : String(src.number);
-  const authorName = (docUser && (docUser.name || docUser.email)) || '________________';
-  const authorPhone = (docUser && docUser.phone) || '';
-  let partyDetails = '';
+  const authorName = (docUser && docUser.name) || '________________';
+  const authorPhone = formatPhoneRu((docUser && docUser.phone) || '');
+  let partySentence = '';
   let signContacts = '';
   if (isDealerDoc) {
-    partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${c.address ? ', адрес: ' + esc(c.address) : ''}`;
+    const partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${c.address ? ', адрес: ' + esc(c.address) : ''}`;
+    partySentence = `${partyDetails}, именуемый в дальнейшем «Исполнитель», с одной стороны`;
     signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}`;
   } else {
-    const brand = (src && src.brandName) || brandCompanyName();
-    const brandKey = brand.replace(/[«»"]/g, '').toLowerCase();
-    const companyBits = [];
-    if (!c.legal || !String(c.legal).toLowerCase().includes(brandKey)) companyBits.push('интернет-магазин ' + esc(brand));
-    if (c.legal) companyBits.push(esc(c.legal));
-    if (c.inn) companyBits.push('ИНН ' + esc(c.inn));
-    if (c.ogrn) companyBits.push('ОГРН/ОГРНИП ' + esc(c.ogrn));
-    if (c.address) companyBits.push('адрес: ' + esc(c.address));
-    if (c.phone || c.email) companyBits.push('тел./e-mail: ' + esc([c.phone, c.email].filter(Boolean).join(', ')));
-    partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${companyBits.length ? ', действующий от имени ' + companyBits.join(', ') : ''}`;
-    signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}${c.phone && c.phone !== authorPhone ? '<br>тел. компании: ' + esc(c.phone) : ''}`;
+    const person = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}`;
+    const hasLabel = showsExecutorLine(docUser);
+    partySentence = hasLabel
+      ? `Исполнитель: ${person} (далее — Исполнитель), с одной стороны`
+      : `${person}, именуемый в дальнейшем «Исполнитель», с одной стороны`;
+    signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}`;
   }
   const clientName = client.name || '________________________________';
   const clientPhone = client.phone || '________________';
@@ -3139,10 +3315,10 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     </div>`;
   }).join('');
   return `<div class="docdoc">
-    ${docHeaderHtml()}
+    ${docHeaderHtml(org)}
     <h1>${isDraft ? 'Проект договора' : 'Договор № ' + esc(num)}</h1>
     <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}${isDraft ? '<br>Номер будет присвоен после отправки заказа' : ''}</div>
-    <p class="doc-p">${partyDetails}, именуемый в дальнейшем «Исполнитель», с одной стороны, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
+    <p class="doc-p">${partySentence}, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
     <div class="doc-section"><h3>1. Предмет договора</h3>
       <p>1.1. Исполнитель обязуется изготовить и передать Заказчику изделия (москитные сетки, системы гофре и комплектующие) по спецификации (Приложение № 1), а Заказчик обязуется принять и оплатить изделия.</p>
       <p>1.2. Изделия изготавливаются по размерам, цвету профиля, типу и цвету полотна, указанным Заказчиком при замере и приведённым в спецификации.</p>
@@ -3629,6 +3805,12 @@ async function syncPushSubscription() {
 async function testPushNotification() {
   try {
     await sbRpc('send_test_notification');
+    if (sbSession && currentUser) {
+      await sbRequest('/functions/v1/send-push', {
+        method: 'POST',
+        body: { record: { user_id: currentUser.id, title: 'Проверка уведомлений', message: 'Push-уведомления работают', kind: 'test' } },
+      });
+    }
     toast('Тестовое уведомление отправлено');
   } catch (e) {
     console.warn('test push:', e);
@@ -3721,6 +3903,7 @@ function renderUsers() {
       <div class="user-actions">
         <span class="badge">${esc(ROLE_LABELS[u.role] || u.role)}</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="edit" data-id="${esc(u.id)}">Изменить</button>` : ''}
           ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="reset" data-id="${esc(u.id)}">Пароль</button>` : ''}
           ${canBlock ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="block" data-id="${esc(u.id)}">${u.blocked ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
           ${canDelete ? `<button class="delete-btn" data-act="del" data-id="${esc(u.id)}">Удалить</button>` : ''}
@@ -3728,6 +3911,7 @@ function renderUsers() {
       </div>
     </div>`;
   }).join('');
+  document.querySelectorAll('#users-list [data-act="edit"]').forEach(btn => btn.addEventListener('click', () => editUserByAdmin(btn.dataset.id)));
   document.querySelectorAll('#users-list [data-act="reset"]').forEach(btn => btn.addEventListener('click', async () => {
     const u = db.users.find(x => x.id === btn.dataset.id);
     if (!u) return;
@@ -3796,12 +3980,14 @@ function fillUserRoleOptions() {
 async function createUserFromForm() {
   showAuthError('new-user-error', '');
   const name = $('new-user-name').value.trim();
-  const email = $('new-user-email').value.trim();
+  const email = normalizeEmail($('new-user-email').value);
   const pass = $('new-user-pass').value;
   const role = $('new-user-role').value;
-  const phone = $('new-user-phone').value.trim();
+  const phone = formatPhoneRu($('new-user-phone').value);
   const org = $('new-user-org').value.trim();
   if (!isAdmin(currentUser)) return showAuthError('new-user-error', 'Недостаточно прав.');
+  if (!name) return showAuthError('new-user-error', 'Укажите ФИО.');
+  if (!isValidPhoneRu(phone)) return showAuthError('new-user-error', 'Укажите телефон в формате +7 (___) ___-__-__.');
   if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
   if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
   if (pass.length < 6) return showAuthError('new-user-error', 'Пароль — не менее 6 символов.');
@@ -3821,6 +4007,43 @@ async function createUserFromForm() {
   renderUsers(); toast('Пользователь создан');
 }
 
+async function editUserByAdmin(userId) {
+  if (!isGlobalAdmin(currentUser)) return;
+  const u = db.users.find(x => x.id === userId);
+  if (!u) return;
+  const name = prompt('ФИО пользователя:', u.name || '');
+  if (name == null) return;
+  if (!name.trim()) { alert('ФИО не может быть пустым.'); return; }
+  const phoneRaw = prompt('Телефон пользователя (формат +7):', u.phone || '');
+  if (phoneRaw == null) return;
+  const phone = formatPhoneRu(phoneRaw);
+  if (!isValidPhoneRu(phone)) { alert('Укажите телефон в формате +7 (___) ___-__-__.'); return; }
+  let address;
+  if (u.role === 'owner' || u.role === 'dealer') {
+    address = prompt('Адрес:', (u.requisites && u.requisites.address) || '');
+    if (address == null) return;
+  }
+  try {
+    const res = await sbAdminAction('update_user', {
+      userId: u.id,
+      name: name.trim(),
+      phone,
+      address: address != null ? address.trim() : undefined,
+    });
+    const updated = res && res.user ? profileFromRow(res.user) : null;
+    if (updated) Object.assign(u, updated);
+    else { u.name = name.trim(); u.phone = phone; if (address != null) u.requisites = { ...(u.requisites || {}), address: address.trim() }; }
+    if (currentUser && u.id === currentUser.id) currentUser = u;
+    saveDb();
+    renderUsers();
+    renderProfile();
+    toast('Данные пользователя сохранены');
+  } catch (e) {
+    console.warn('update user:', e);
+    toast('Не удалось сохранить данные пользователя: ' + (e.message || e));
+  }
+}
+
 /* ============ Профиль и настройки ============ */
 function refreshHeaderUser() {
   if (!currentUser) return;
@@ -3834,14 +4057,16 @@ function renderProfile() {
   const isDealer = u.role === 'dealer';
   const isAsm = isAssembler(u);
   const branchReq = requisitesForUser(u);
+  const canEditPersonal = isGlobal;
   $('profile-email-line').textContent = 'E-mail: ' + (u.email || '');
   $('profile-name').value = u.name || '';
-  $('profile-phone').value = isAsm ? (branchReq.phone || '') : (u.phone || '');
+  $('profile-phone').value = formatPhoneRu(isAsm ? (branchReq.phone || '') : (u.phone || ''));
   $('profile-org').value = isAsm ? organizationLineForUser(u) : (u.org || '');
-  $('profile-name').readOnly = false;
-  $('profile-phone').readOnly = isAsm;
-  $('profile-org').readOnly = isAsm;
+  $('profile-name').readOnly = !canEditPersonal;
+  $('profile-phone').readOnly = isAsm || !canEditPersonal;
+  $('profile-org').readOnly = isAsm || !canEditPersonal;
   $('profile-card').hidden = isPartner || isDealer;
+  $('save-profile-btn').hidden = !canEditPersonal || isPartner || isDealer;
   const phoneField = $('profile-phone').closest('.field');
   const orgField = $('profile-org').closest('.field');
   if (phoneField) phoneField.hidden = isDealer;
@@ -3860,19 +4085,25 @@ function renderProfile() {
     $('company-inn').value = c.inn || '';
     $('company-ogrn').value = c.ogrn || '';
     $('company-address').value = c.address || '';
-    $('company-phone').value = c.phone || '';
+    $('company-phone').value = formatPhoneRu(c.phone || '');
     $('company-email').value = c.email || '';
     $('company-bank').value = c.bank || '';
   }
   if (isPartner) {
     $('partner-legal').value = u.name || '';
-    $('partner-phone').value = u.phone || '';
+    $('partner-phone').value = formatPhoneRu(u.phone || '');
     $('partner-address').value = (u.requisites && u.requisites.address) || '';
+    $('partner-legal').readOnly = true;
+    $('partner-phone').readOnly = true;
+    $('partner-address').readOnly = false;
   }
   if (isDealer) {
     $('dealer-name').value = u.name || '';
-    $('dealer-phone').value = u.phone || '';
+    $('dealer-phone').value = formatPhoneRu(u.phone || '');
     $('dealer-address').value = (u.requisites && u.requisites.address) || '';
+    $('dealer-name').readOnly = true;
+    $('dealer-phone').readOnly = true;
+    $('dealer-address').readOnly = false;
   }
   $('app-pin-new').value = '';
   const pinSet = hasAppPin(u);
@@ -3885,11 +4116,14 @@ function renderProfile() {
 }
 async function saveProfile() {
   if (!currentUser) return;
+  if (!isGlobalAdmin(currentUser)) return;
   const isAsm = isAssembler(currentUser);
   const name = $('profile-name').value.trim();
   const branchReq = requisitesForUser(currentUser);
-  const phone = isAsm ? (branchReq.phone || '') : $('profile-phone').value.trim();
+  const phone = isAsm ? (branchReq.phone || '') : formatPhoneRu($('profile-phone').value);
   const org = isAsm ? organizationLineForUser(currentUser) : $('profile-org').value.trim();
+  if (!name) { toast('Укажите ФИО'); return; }
+  if (!isAsm && !isValidPhoneRu(phone)) { toast('Укажите телефон в формате +7 (___) ___-__-__'); return; }
   try {
     await sbRpc('update_my_profile', { p_name: name, p_phone: phone, p_org: org });
   } catch (e) {
@@ -3910,20 +4144,15 @@ async function saveContactCard(kind) {
   const isPartner = kind === 'partner';
   if (isPartner && currentUser.role !== 'owner') return;
   if (!isPartner && currentUser.role !== 'dealer') return;
-  const name = $(isPartner ? 'partner-legal' : 'dealer-name').value.trim();
-  const phone = $(isPartner ? 'partner-phone' : 'dealer-phone').value.trim();
   const address = $(isPartner ? 'partner-address' : 'dealer-address').value.trim();
   try {
-    await sbRpc('update_my_requisites', { p_requisites: { ...(currentUser.requisites || {}), address, phone } });
-    await sbRpc('update_my_profile', { p_name: name, p_phone: phone, p_org: currentUser.org || '' });
+    await sbRpc('update_my_requisites', { p_requisites: { ...(currentUser.requisites || {}), address } });
   } catch (e) {
     console.warn('saveContactCard:', e);
     toast('Не удалось сохранить данные: ' + (e.message || e));
     return;
   }
-  currentUser.name = name;
-  currentUser.phone = phone;
-  currentUser.requisites = { ...(currentUser.requisites || {}), address, phone };
+  currentUser.requisites = { ...(currentUser.requisites || {}), address };
   saveDb();
   refreshHeaderUser();
   renderProfile();
@@ -3953,8 +4182,8 @@ async function saveCompany() {
     ogrn: $('company-ogrn').value.trim(),
     address: $('company-address').value.trim(),
     city: '',
-    phone: $('company-phone').value.trim(),
-    email: $('company-email').value.trim(),
+    phone: formatPhoneRu($('company-phone').value),
+    email: normalizeEmail($('company-email').value),
     bank: $('company-bank').value.trim(),
   };
   try {
@@ -4135,6 +4364,15 @@ function bindApp() {
   $('setup-pass2').addEventListener('keydown', e => { if (e.key === 'Enter') handleSetup(); });
   $('login-btn').addEventListener('click', handleLogin);
   $('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') handleLogin(); });
+  ['login-email', 'new-user-email', 'setup-email'].forEach(id => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      const lower = el.value.toLowerCase();
+      if (el.value !== lower) el.value = lower;
+    });
+  });
+  ['new-user-phone', 'profile-phone', 'company-phone', 'partner-phone', 'dealer-phone'].forEach(bindPhoneMask);
 
   $('app-lock-submit-btn').addEventListener('click', unlockWithPin);
   $('app-lock-pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlockWithPin(); });
@@ -4300,39 +4538,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
-</script>
-<script>
-(function () {
-  if (!('serviceWorker' in navigator)) return;
-  let waitingWorker = null;
-  const banner = document.getElementById('update-banner');
-  const btn = document.getElementById('update-app-btn');
-  function showUpdate(worker) { waitingWorker = worker; if (banner) banner.hidden = false; }
-  if (btn) btn.addEventListener('click', function () {
-    if (waitingWorker) waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-    else window.location.reload();
-  });
-  window.addEventListener('load', async function () {
-    try {
-      const reg = await navigator.serviceWorker.register('sw.js');
-      if (reg.waiting) showUpdate(reg.waiting);
-      reg.addEventListener('updatefound', function () {
-        const nw = reg.installing; if (!nw) return;
-        nw.addEventListener('statechange', function () {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate(nw);
-        });
-      });
-      const checkUpdate = function () { reg.update().catch(function () {}); };
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkUpdate(); });
-      window.addEventListener('online', checkUpdate);
-      setInterval(checkUpdate, 60 * 60 * 1000);
-    } catch (e) { console.warn('SW registration failed:', e); }
-  });
-  let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', function () {
-    if (reloading) return; reloading = true; window.location.reload();
-  });
-})();
 </script>
 </body>
 </html>
