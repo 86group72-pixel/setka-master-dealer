@@ -306,6 +306,8 @@
   .send-status { font-size:11px; font-weight:800; padding:4px 8px; border-radius:999px; }
   .send-status.sent { background:#e6f6ec; color:var(--ok); }
   .send-status.unsent { background:#fde8e7; color:#b3261e; }
+  .send-status.work { background:#fff3e0; color:#b45309; }
+  .send-status.done { background:#e6f6ec; color:var(--ok); }
   .assembly-item { background:#fff; border-radius:14px; padding:12px 14px; box-shadow:var(--shadow); border-left:5px solid var(--orange); }
   .assembly-item.done { border-left-color:var(--ok); }
   .assembly-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
@@ -316,6 +318,8 @@
     .assembly-item { background:var(--card); }
     .send-status.sent { background:#1F3D2E; color:#7ADFA7; }
     .send-status.unsent { background:#3A2224; color:#FFC2BD; }
+    .send-status.work { background:#4A3419; color:#FFC06A; }
+    .send-status.done { background:#1F3D2E; color:#7ADFA7; }
     .report-bar input[type=date] { background:#1F2A37; color:var(--text); border-color:var(--border); }
   }
 </style>
@@ -623,7 +627,6 @@
       <div class="hint" id="profile-email-line" style="margin-bottom:10px;"></div>
       <div class="field"><label for="profile-name">ФИО</label><input type="text" id="profile-name" autocomplete="off"></div>
       <div class="field"><label for="profile-phone">Телефон</label><input type="tel" id="profile-phone" autocomplete="off"></div>
-      <div class="field"><label for="profile-org">Организация</label><input type="text" id="profile-org" autocomplete="off"></div>
       <button class="btn small" id="save-profile-btn">Сохранить</button>
     </div>
 
@@ -2081,7 +2084,7 @@ function pendingBonusForDealer(dealerId) {
     if (rate <= 0) return sum;
     const items = Array.isArray(o.items) ? o.items : [];
     if (!items.length) return sum;
-    const complete = o.status === 'done' && items.every(it => (it.assemblyStatus || 'pending') === 'done');
+    const complete = effectiveOrderStatus(o) === 'done' && items.every(it => (it.assemblyStatus || 'pending') === 'done');
     if (!complete) return sum;
     const total = items.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0);
     return sum + Math.round(total * rate / 100);
@@ -2093,13 +2096,32 @@ function bonusDealerForOrder(order) {
   const orderDealerId = order.dealerId || '';
   return (db.users || []).find(u => u.role === 'dealer' && (u.id === userId || u.id === orderDealerId)) || null;
 }
+function orderItemsAssemblyState(order) {
+  const items = order && Array.isArray(order.items) ? order.items : [];
+  if (!items.length) return { allDone: false, anyStarted: false };
+  const statuses = items.map(it => (it && it.assemblyStatus) || 'pending');
+  return {
+    allDone: statuses.every(s => s === 'done'),
+    anyStarted: statuses.some(s => s === 'accepted' || s === 'done'),
+  };
+}
+function effectiveOrderStatus(order) {
+  if (!order) return 'new';
+  const stored = order.status || 'new';
+  if (stored === 'done') return 'done';
+  const a = orderItemsAssemblyState(order);
+  if (a.allDone) return 'done';
+  if (stored === 'work') return 'work';
+  if (a.anyStarted) return 'work';
+  return stored || 'new';
+}
 function orderBonusInfo(order) {
   const dealer = bonusDealerForOrder(order);
   if (!dealer) return null;
   const sub = (db.users || []).find(u => u.id === order.userId) || null;
   const rate = sub && sub.role === 'subdealer' ? (Number(sub.bonusRate) || 0) : 0;
   const items = Array.isArray(order.items) ? order.items : [];
-  const complete = order.status === 'done' && items.length > 0 && items.every(it => (it.assemblyStatus || 'pending') === 'done');
+  const complete = effectiveOrderStatus(order) === 'done' && items.length > 0 && items.every(it => (it.assemblyStatus || 'pending') === 'done');
   if (!complete || rate <= 0) return null;
   const total = items.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0);
   const amount = Math.round(total * rate / 100);
@@ -2622,7 +2644,14 @@ function renderAssembly() {
     try {
       const items = await sbRpc('update_assembly_status', { p_order_id: order.id, p_idx: idx, p_status: newStatus });
       if (Array.isArray(items)) order.items = items; else item.assemblyStatus = newStatus;
-      if (order.status === 'done' && (order.items || []).every(it => (it.assemblyStatus || 'pending') === 'done')) creditSubdealerBonus(order);
+      const desiredStatus = effectiveOrderStatus(order);
+      if (order.status !== desiredStatus) {
+        if (sbSession && isAdmin(currentUser)) {
+          try { await sbRpc('set_order_status', { p_order_id: order.id, p_status: desiredStatus }); } catch (e) { console.warn('auto order status:', e); }
+        }
+        order.status = desiredStatus;
+      }
+      if (desiredStatus === 'done') creditSubdealerBonus(order);
       saveDb();
       renderOrders();
     } catch (e) {
@@ -3370,7 +3399,7 @@ function canDeleteOrder(order, user) {
   return Number.isFinite(t) && (Date.now() - t) <= ORDER_DELETE_WINDOW_MS;
 }
 function orderCardHtml(o, isOwner) {
-  const status = o.status || 'new';
+  const status = effectiveOrderStatus(o);
   const chip = status === 'new' ? 'new' : (status === 'work' ? 'work' : 'done');
   const label = status === 'new' ? 'Новый' : (status === 'work' ? 'В работе' : 'Готов');
   const sent = o.maxSent === true;
@@ -3392,6 +3421,8 @@ function orderCardHtml(o, isOwner) {
   const itemsHtml = (o.items || []).map(it => `<li><b>${esc(it.catName)}</b>: ${esc(it.details || '')}; ${esc(it.width)}×${esc(it.height)} мм; ${esc(it.qty)} шт × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.unitPrice * it.qty)}</li>`).join('');
   const bonusUsedVal = Number(o.bonusUsed) || 0;
   const bonusLine = bonusUsedVal > 0 ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)}${isOwner ? ' · сумма изделий: ' + fmtMoney((Number(o.subtotal) || (Number(o.total) || 0) + bonusUsedVal)) : ''}</div>` : '';
+  const sendStatusLabel = status === 'done' ? 'Готов' : (status === 'work' ? 'В работе' : (sent ? 'Отправлено' : 'Не отправлено'));
+  const sendStatusClass = status === 'done' ? 'done' : (status === 'work' ? 'work' : (sent ? 'sent' : 'unsent'));
   return `<div class="order-card ${SHOW_ORDER_STATUSES && status === 'done' ? 'done' : ''}">
     <div class="order-head">
       <div>
@@ -3405,7 +3436,7 @@ function orderCardHtml(o, isOwner) {
     ${bonusLine}
     <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
     <div class="order-actions">
-      <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
+      <span class="send-status ${sendStatusClass}">${sendStatusLabel}</span>
       ${canMakeKp(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>` : ''}
       ${!isAssembler(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор № ${esc(o.num)}</button>` : ''}
       ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" data-act="cutmap" data-id="${esc(o.id)}">Карта раскроя</button>` : ''}
@@ -3413,6 +3444,25 @@ function orderCardHtml(o, isOwner) {
       ${isOwner && SHOW_ORDER_STATUSES ? `<button class="btn small" data-act="next" data-id="${esc(o.id)}">${status === 'new' ? '→ В работу' : (status === 'work' ? '→ Готов' : 'Готово ✓')}</button>` : ''}
     </div>
   </div>`;
+}
+function autoSyncOrderStatuses(list) {
+  if (!sbSession || !currentUser || !isAdmin(currentUser)) return;
+  if (!autoSyncOrderStatuses._syncing) autoSyncOrderStatuses._syncing = new Set();
+  (list || []).forEach(o => {
+    const desired = effectiveOrderStatus(o);
+    const stored = o.status || 'new';
+    if (stored === desired) return;
+    if (autoSyncOrderStatuses._syncing.has(o.id)) return;
+    autoSyncOrderStatuses._syncing.add(o.id);
+    sbRpc('set_order_status', { p_order_id: o.id, p_status: desired })
+      .then(() => {
+        o.status = desired;
+        if (desired === 'done') creditSubdealerBonus(o);
+        saveDb();
+      })
+      .catch(e => console.warn('auto order status sync:', e))
+      .finally(() => autoSyncOrderStatuses._syncing.delete(o.id));
+  });
 }
 function renderOrders() {
   if (!currentUser) return;
@@ -3427,6 +3477,7 @@ function renderOrders() {
   });
   $('stat-count').textContent = list.length;
   $('stat-sum').textContent = fmtMoney(list.reduce((s, o) => s + (Number(o.total) || 0), 0));
+  autoSyncOrderStatuses(list);
   const el = $('orders-list');
   if (!list.length) {
     el.innerHTML = '<div class="empty">Заказов пока нет. Добавьте изделия в корзину и отправьте заказ.</div>';
@@ -3437,7 +3488,8 @@ function renderOrders() {
   document.querySelectorAll('#orders-list [data-act="next"]').forEach(btn => btn.addEventListener('click', async () => {
     const o = db.orders.find(x => x.id === btn.dataset.id);
     if (!o) return;
-    const next = o.status === 'new' ? 'work' : 'done';
+    const cur = effectiveOrderStatus(o);
+    const next = cur === 'new' ? 'work' : 'done';
     try {
       if (sbSession) await sbRpc('set_order_status', { p_order_id: o.id, p_status: next });
     } catch (e) {
@@ -4608,17 +4660,13 @@ function renderProfile() {
   const canEditPersonal = isGlobal;
   $('profile-email-line').textContent = 'E-mail: ' + (u.email || '');
   $('profile-name').value = u.name || '';
-  $('profile-phone').value = formatPhoneRu(isAsm ? (branchReq.phone || '') : (u.phone || ''));
-  $('profile-org').value = isAsm ? organizationLineForUser(u) : (u.org || '');
+  $('profile-phone').value = formatPhoneRu(u.phone || '');
   $('profile-name').readOnly = !canEditPersonal;
   $('profile-phone').readOnly = isAsm || !canEditPersonal;
-  $('profile-org').readOnly = isAsm || !canEditPersonal;
   $('profile-card').hidden = isPartner || isDealer;
   $('save-profile-btn').hidden = !canEditPersonal || isPartner || isDealer;
   const phoneField = $('profile-phone').closest('.field');
-  const orgField = $('profile-org').closest('.field');
   if (phoneField) phoneField.hidden = isDealer;
-  if (orgField) orgField.hidden = isDealer;
   const canEditCompany = isGlobal;
   $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer' || u.role === 'measurer_installer' || u.role === 'subdealer';
   $('profile-markup').value = Number(u.markup) || 0;
@@ -4696,8 +4744,8 @@ async function saveProfile() {
   const isAsm = isAssembler(currentUser);
   const name = $('profile-name').value.trim();
   const branchReq = requisitesForUser(currentUser);
-  const phone = isAsm ? (branchReq.phone || '') : formatPhoneRu($('profile-phone').value);
-  const org = isAsm ? organizationLineForUser(currentUser) : $('profile-org').value.trim();
+  const phone = isAsm ? (currentUser.phone || '') : formatPhoneRu($('profile-phone').value);
+  const org = currentUser.org || '';
   if (!name) { toast('Укажите ФИО'); return; }
   if (!isAsm && !isValidPhoneRu(phone)) { toast('Укажите телефон в формате +7 (___) ___-__-__'); return; }
   try {
