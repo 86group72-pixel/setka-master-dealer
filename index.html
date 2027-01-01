@@ -42,7 +42,8 @@
   .btn.small { padding: 11px 16px; font-size: 14px; }
   .btn[disabled] { opacity: .5; cursor: not-allowed; }
 
-  header.appbar { background: #fff; color: var(--text); padding: 14px 18px 12px; position: sticky; top: 0; z-index: 40; box-shadow: 0 2px 10px rgba(11,78,155,.08); border-bottom: 1px solid var(--border); }
+  .top-sticky { position: sticky; top: 0; z-index: 40; }
+  header.appbar { background: #fff; color: var(--text); padding: 14px 18px 12px; position: relative; z-index: 1; box-shadow: 0 2px 10px rgba(11,78,155,.08); border-bottom: 1px solid var(--border); }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand-mark { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #0B4E9B 0%, #073B73 100%); border: 2px solid rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 24px; color: #fff; }
   .brand-mark .o { color: var(--orange); }
@@ -52,7 +53,7 @@
   .app-title-wordmark { display: block; height: 30px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
   .app-sub { font-size: 12px; color: var(--orange); font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 
-  nav.tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 75px; z-index: 30; overflow-x: auto; }
+  nav.tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); position: relative; z-index: 1; overflow-x: auto; }
   nav.tabs button { flex: 1 0 auto; padding: 13px 10px; background: transparent; color: var(--muted); font-weight: 700; font-size: 12.5px; border-bottom: 3px solid transparent; white-space: nowrap; }
   nav.tabs button.active { color: var(--blue); border-bottom-color: var(--orange); }
   .tab-badge { display: inline-block; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--orange); color: #fff; font-size: 10px; font-weight: 800; margin-left: 3px; vertical-align: top; }
@@ -362,30 +363,31 @@
   </div>
 </div>
 
-<header class="appbar" id="appbar" hidden>
-  <div class="brand">
-    <img id="header-logo" src="logo.jpg" alt="СеткаМастер" style="width:46px; height:46px; border-radius:12px; object-fit:cover; background:#fff; border:2px solid var(--border);">
-    <div style="flex: 1; min-width: 0;">
-      <h1 class="app-title" id="app-title"><picture class="app-title-picture"><source media="(prefers-color-scheme: dark)" srcset="logo-wordmark-dark.png"><img class="app-title-wordmark" src="logo-wordmark.png" alt="СеткаМастер"></picture></h1>
-      <div class="app-sub" id="header-user">Рабочее приложение</div>
+<div class="top-sticky" id="top-sticky">
+  <header class="appbar" id="appbar" hidden>
+    <div class="brand">
+      <img id="header-logo" src="logo.jpg" alt="СеткаМастер" style="width:46px; height:46px; border-radius:12px; object-fit:cover; background:#fff; border:2px solid var(--border);">
+      <div style="flex: 1; min-width: 0;">
+        <h1 class="app-title" id="app-title"><picture class="app-title-picture"><source media="(prefers-color-scheme: dark)" srcset="logo-wordmark-dark.png"><img class="app-title-wordmark" src="logo-wordmark.png" alt="СеткаМастер"></picture></h1>
+        <div class="app-sub" id="header-user">Рабочее приложение</div>
+      </div>
+      <button id="notif-btn" class="notif-btn" type="button" hidden>Уведомления <span id="notif-count" class="tab-badge" hidden></span></button>
     </div>
-    <button id="notif-btn" class="notif-btn" type="button" hidden>Уведомления <span id="notif-count" class="tab-badge" hidden></span></button>
-  </div>
-</header>
+  </header>
+  <nav class="tabs" id="tabs" hidden>
+    <button class="active" data-tab="config">Расчёт</button>
+    <button data-tab="cart">Корзина <span class="tab-badge" id="cart-badge" hidden></span></button>
+    <button data-tab="orders">Заказы</button>
+    <button data-tab="subdealer" id="tab-subdealer-btn" hidden>Субдилер</button>
+    <button data-tab="users" id="tab-users-btn" hidden>Пользователи</button>
+    <button data-tab="ops" id="tab-ops-btn" hidden>Прочее</button>
+    <button data-tab="profile">Настройки</button>
+  </nav>
+</div>
 <div id="notif-panel" class="notif-panel" hidden>
   <div class="notif-head"><b>Уведомления</b><div class="notif-head-actions"><button id="notif-read-all" class="btn small secondary" type="button" style="width:auto;" hidden>Прочитать все</button><button class="delete-btn" id="notif-close" type="button">Закрыть</button></div></div>
   <div id="notif-list"></div>
 </div>
-
-<nav class="tabs" id="tabs" hidden>
-  <button class="active" data-tab="config">Расчёт</button>
-  <button data-tab="cart">Корзина <span class="tab-badge" id="cart-badge" hidden></span></button>
-  <button data-tab="orders">Заказы</button>
-  <button data-tab="subdealer" id="tab-subdealer-btn" hidden>Субдилер</button>
-  <button data-tab="users" id="tab-users-btn" hidden>Пользователи</button>
-  <button data-tab="ops" id="tab-ops-btn" hidden>Прочее</button>
-  <button data-tab="profile">Настройки</button>
-</nav>
 
 <main id="main" hidden>
   <section id="tab-config" class="tab-pane">
