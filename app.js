@@ -4670,6 +4670,7 @@ async function logout() {
 
 /* ============ Прочее: зарплата команды, материалы, заявки ============ */
 let opsTab = 'team';
+let wageCalcOpen = false;
 const MATERIAL_GROUPS = [
   { id: 'profile', title: 'Профиль:', keys: ['profile_frame', 'profile_sash', 'profile_insert'] },
   { id: 'canvas', title: 'Полотно:', keys: ['mesh', 'mesh_plisse', 'fabric_50', 'fabric_blackout'] },
@@ -4987,11 +4988,15 @@ function renderWageCalcBlock() {
   const roleBlock = (role, title) => `<div class="wage-block"><h3>${esc(title)}</h3><div class="wage-rows">${WAGE_CATS.map(c => rowHtml(role, c.key, c.label, (wr[role] || {})[c.key])).join('')}</div></div>`;
   const assemblyHtml = ASSEMBLY_WAGE_GROUPS.map(group => `<div class="wage-subgroup"><div class="wage-group-title">${esc(group.title)}</div><div class="wage-rows">${group.rows.map(r => rowHtml('assembly', r.key, r.label, (wr.assembly || {})[r.key])).join('')}</div></div>`).join('');
   return `<div class="card" id="wage-calc-card">
-    <h2>Расчёт</h2>
-    <div class="hint" style="margin-bottom:8px;">Ставки зарплаты: рубли за м². Замерщик/Монтажник считается по ставкам замерщика и монтажника — отдельной таблицы для него нет.</div>
-    ${roleBlock('measurer', 'Замерщик')}
-    ${roleBlock('installer', 'Монтажник')}
-    <div class="wage-block"><h3>Сборщик</h3>${assemblyHtml}</div>
+    <button type="button" class="wage-calc-toggle" data-wage-calc-toggle aria-expanded="${wageCalcOpen ? 'true' : 'false'}">
+      <span>Расчёт</span><span class="wage-calc-arrow">${wageCalcOpen ? '▴' : '▾'}</span>
+    </button>
+    <div class="wage-calc-body"${wageCalcOpen ? '' : ' hidden'}>
+      <div class="hint" style="margin:6px 0 8px;">Ставки зарплаты: рубли за м². Замерщик/Монтажник считается по ставкам замерщика и монтажника — отдельной таблицы для него нет.</div>
+      ${roleBlock('measurer', 'Замерщик')}
+      ${roleBlock('installer', 'Монтажник')}
+      <div class="wage-block"><h3>Сборщик</h3>${assemblyHtml}</div>
+    </div>
   </div>`;
 }
 function renderOpsTeam() {
@@ -5423,6 +5428,7 @@ function renderOps() {
 /* ============ Навигация ============ */
 function switchTab(tabId) {
   if (!currentUser) return;
+  if (tabId !== 'ops') wageCalcOpen = false;
   if (isAssembler(currentUser) && ['config', 'cart', 'users'].includes(tabId)) tabId = 'orders';
   if (tabId === 'users' && !isAdmin(currentUser)) return;
   if (tabId === 'ops' && !isGlobalAdmin(currentUser)) return;
@@ -5651,6 +5657,12 @@ function bindApp() {
       saveOpsData().then(() => renderOps());
     });
     opsContent.addEventListener('click', e => {
+      const wageToggle = e.target.closest('[data-wage-calc-toggle]');
+      if (wageToggle) {
+        wageCalcOpen = !wageCalcOpen;
+        renderOps();
+        return;
+      }
       const payBtn = e.target.closest('[data-team-pay]');
       if (payBtn) {
         const uid = payBtn.dataset.teamPay;
