@@ -289,6 +289,7 @@
   .notif-item .notif-msg { font-size: 13px; white-space: pre-wrap; }
   .notif-item .notif-time { font-size: 11px; color: var(--muted); margin-top: 4px; }
   .notif-empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+  .notif-target { outline: 3px solid var(--orange, #f57c00); outline-offset: 2px; box-shadow: 0 0 0 5px rgba(245,124,0,.18); border-radius: 14px; }
   @media (prefers-color-scheme: dark) {
     .notif-btn { background: var(--card); }
     .notif-panel { background: var(--card); }
@@ -2580,7 +2581,7 @@ function assemblyItemHtml(entry) {
   const pay = Number(item.assemblyPrice) > 0 ? Number(item.assemblyPrice) : assemblyWageForItem(item);
   if (Number(item.assemblyPrice) !== pay) item.assemblyPrice = pay;
   const totalPay = pay * (Number(item.qty) || 1);
-  return `<div class="assembly-item ${st === 'done' ? 'done' : ''}">
+  return `<div class="assembly-item ${st === 'done' ? 'done' : ''}" data-assembly-order="${esc(order.id)}" data-assembly-idx="${esc(idx)}">
     <div class="order-head">
       <div>
         <div class="order-title">Заказ № ${esc(order.num)} · Изделие ${idx + 1}</div>
@@ -3423,7 +3424,7 @@ function orderCardHtml(o, isOwner) {
   const bonusLine = bonusUsedVal > 0 ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)}${isOwner ? ' · сумма изделий: ' + fmtMoney((Number(o.subtotal) || (Number(o.total) || 0) + bonusUsedVal)) : ''}</div>` : '';
   const sendStatusLabel = status === 'done' ? 'Готов' : (status === 'work' ? 'В работе' : (sent ? 'Отправлено' : 'Не отправлено'));
   const sendStatusClass = status === 'done' ? 'done' : (status === 'work' ? 'work' : (sent ? 'sent' : 'unsent'));
-  return `<div class="order-card ${SHOW_ORDER_STATUSES && status === 'done' ? 'done' : ''}">
+  return `<div class="order-card ${SHOW_ORDER_STATUSES && status === 'done' ? 'done' : ''}" data-order-id="${esc(o.id)}">
     <div class="order-head">
       <div>
         <div class="order-title">Заказ № ${esc(o.num)}${SHOW_ORDER_STATUSES ? ` <span class="status-chip ${chip}">${label}</span>` : ''}</div>
@@ -3938,6 +3939,67 @@ async function refreshOrdersFromCloud() {
   } catch (e) { console.warn('refreshOrders:', e); }
 }
 
+function focusNotifTarget(nodes, emptyToast) {
+  const list = Array.isArray(nodes) ? nodes.filter(Boolean) : (nodes ? [nodes] : []);
+  if (!list.length) { if (emptyToast) toast(emptyToast); return; }
+  list.forEach(el => el.classList.add('notif-target'));
+  const first = list[0];
+  try { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { first.scrollIntoView(); }
+  setTimeout(() => list.forEach(el => el.classList.remove('notif-target')), 4000);
+}
+async function navigateFromNotification(n) {
+  if (!n || !currentUser) return;
+  const kind = String(n.kind || '').toLowerCase();
+  const text = ((n.title || '') + ' ' + (n.message || '')).toLowerCase();
+  const looksLikeAccess = /subdealer|access|request|доступ|заявк/.test(kind) || (!n.orderId && /(доступ|заявк)/.test(text));
+  if (looksLikeAccess && !n.orderId) {
+    if (isGlobalAdmin(currentUser)) {
+      try {
+        const rows = await sbRequest('/rest/v1/subdealer_requests?select=*&order=created_at.desc');
+        if (Array.isArray(rows)) { db.subdealerRequests = rows; saveDb(); }
+      } catch (e) { console.warn('refresh subdealer requests:', e); }
+      opsTab = 'access';
+      switchTab('ops');
+      renderOps();
+      return;
+    }
+    if (currentUser.role === 'owner') {
+      switchTab('users');
+      return;
+    }
+  }
+  if (!n.orderId) return;
+  if (sbSession) {
+    try { await refreshOrdersFromCloud(); } catch (e) { console.warn('refresh orders for notif:', e); }
+  }
+  const order = (db.orders || []).find(o => o.id === n.orderId);
+  if (!order) { toast('Заявка не найдена'); return; }
+  if (isAssembler(currentUser)) {
+    ordersTab = 'assembly';
+    switchTab('orders');
+    renderOrders();
+    setTimeout(() => {
+      const nodes = Array.from(document.querySelectorAll(`#assembly-list [data-assembly-order="${order.id}"]`));
+      focusNotifTarget(nodes, 'Задание на сборку не найдено');
+    }, 60);
+    return;
+  }
+  ordersTab = 'orders';
+  switchTab('orders');
+  renderOrders();
+  setTimeout(() => {
+    const el = document.querySelector(`#orders-list [data-order-id="${order.id}"]`);
+    focusNotifTarget(el, 'Заявка не найдена в списке');
+  }, 60);
+}
+async function openNotification(id) {
+  const n = notifications.find(x => x.id === id);
+  if (!n) return;
+  markNotificationRead(id);
+  const panel = $('notif-panel');
+  if (panel) panel.hidden = true;
+  try { await navigateFromNotification(n); } catch (e) { console.warn('navigation from notification:', e); }
+}
 function updateNotifUi() {
   const btn = $('notif-btn');
   const count = $('notif-count');
@@ -3953,12 +4015,12 @@ function renderNotifList() {
   if (!notifications.length) {
     el.innerHTML = '<div class="notif-empty">Уведомлений пока нет.</div>';
   } else {
-    el.innerHTML = notifications.map(n => `<div class="notif-item ${n.read ? '' : 'unread'}" data-notif-id="${esc(n.id)}">
+    el.innerHTML = notifications.map(n => `<div class="notif-item ${n.read ? '' : 'unread'}" data-notif-id="${esc(n.id)}" title="Нажмите, чтобы перейти к заявке">
       <div class="notif-title">${esc(n.title || '')}</div>
       ${n.message ? `<div class="notif-msg">${esc(n.message)}</div>` : ''}
       <div class="notif-time">${esc(fmtDateTime(n.createdAt))}</div>
     </div>`).join('');
-    el.querySelectorAll('[data-notif-id]').forEach(item => item.addEventListener('click', () => markNotificationRead(item.dataset.notifId)));
+    el.querySelectorAll('[data-notif-id]').forEach(item => item.addEventListener('click', () => openNotification(item.dataset.notifId)));
   }
   const allBtn = $('notif-read-all');
   if (allBtn) allBtn.hidden = !notifications.some(n => !n.read);
