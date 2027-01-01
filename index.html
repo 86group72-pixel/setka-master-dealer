@@ -331,9 +331,9 @@
 
 <header class="appbar" id="appbar" hidden>
   <div class="brand">
-    <img src="logo.jpg" alt="СеткаМастер" style="width:46px; height:46px; border-radius:12px; object-fit:cover; background:#fff; border:2px solid var(--border);">
+    <img id="header-logo" src="logo.jpg" alt="СеткаМастер" style="width:46px; height:46px; border-radius:12px; object-fit:cover; background:#fff; border:2px solid var(--border);">
     <div style="flex: 1; min-width: 0;">
-      <h1 class="app-title"><picture class="app-title-picture"><source media="(prefers-color-scheme: dark)" srcset="logo-wordmark-dark.png"><img class="app-title-wordmark" src="logo-wordmark.png" alt="СеткаМастер"></picture></h1>
+      <h1 class="app-title" id="app-title"><picture class="app-title-picture"><source media="(prefers-color-scheme: dark)" srcset="logo-wordmark-dark.png"><img class="app-title-wordmark" src="logo-wordmark.png" alt="СеткаМастер"></picture></h1>
       <div class="app-sub" id="header-user">Рабочее приложение</div>
     </div>
     <button id="notif-btn" class="notif-btn" type="button" hidden>Уведомления <span id="notif-count" class="tab-badge" hidden></span></button>
@@ -348,6 +348,7 @@
   <button class="active" data-tab="config">Расчёт</button>
   <button data-tab="cart">Корзина <span class="tab-badge" id="cart-badge" hidden></span></button>
   <button data-tab="orders">Заказы</button>
+  <button data-tab="subdealer" id="tab-subdealer-btn" hidden>Субдилер</button>
   <button data-tab="users" id="tab-users-btn" hidden>Пользователи</button>
   <button data-tab="profile">Настройки</button>
 </nav>
@@ -468,6 +469,13 @@
     </div>
 
     <div class="card">
+      <div id="bonus-use-card" hidden>
+        <div class="field" style="margin-bottom:8px;">
+          <label for="bonus-use-input">Списать бонусы, ₽</label>
+          <input type="number" id="bonus-use-input" inputmode="numeric" min="0" step="1" placeholder="0">
+          <div class="hint" id="bonus-use-hint"></div>
+        </div>
+      </div>
       <div class="btn-row">
         <button class="btn secondary" id="make-kp-btn">Сформировать КП</button>
         <button class="btn secondary" id="make-contract-btn">Сформировать договор</button>
@@ -510,6 +518,11 @@
   </section>
 
   <section id="tab-users" class="tab-pane" hidden>
+    <div class="card" id="pending-subdealers-card" hidden>
+      <h2>Заявки на подключение субдилеров</h2>
+      <div class="hint" style="margin-bottom:10px;">Подтверждает владелец или суперадмин. Пароль создаётся администратором.</div>
+      <div id="pending-subdealers"></div>
+    </div>
     <div class="card">
       <h2>Новый пользователь</h2>
       <div class="field"><label for="new-user-name">ФИО</label><input type="text" id="new-user-name" autocomplete="off"></div>
@@ -532,10 +545,37 @@
       <div class="error" id="new-user-error"></div>
       <button class="btn small" id="create-user-btn">Создать пользователя</button>
     </div>
-    <div id="users-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+        <div id="users-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </section>
+
+  <section id="tab-subdealer" class="tab-pane" hidden>
+    <div class="card">
+      <h2>Подключить субдилера</h2>
+      <div class="hint" style="margin-bottom:10px;">Заявка уйдёт владельцу и суперадмину. Пароль создаёт администратор — субдилеру он не отправляется.</div>
+      <div class="field"><label for="subdealer-name">ФИО</label><input type="text" id="subdealer-name" autocomplete="off"></div>
+      <div class="field"><label for="subdealer-email">E-mail</label><input type="email" id="subdealer-email" autocomplete="off"></div>
+      <div class="field"><label for="subdealer-phone">Телефон</label><input type="tel" id="subdealer-phone" autocomplete="off" inputmode="tel" placeholder="+7 (___) ___-__-__"></div>
+      <div class="field"><label for="subdealer-org">Организация (необязательно)</label><input type="text" id="subdealer-org" autocomplete="off"></div>
+      <div class="field"><label for="subdealer-markup">Наценка, %</label><input type="number" id="subdealer-markup" inputmode="decimal" step="0.5" min="0" max="1000" placeholder="0"><div class="hint">На этот процент цены для субдилера выше базовых. Разница начисляется вам бонусом после статуса «Готов».</div></div>
+      <div class="error" id="subdealer-error"></div>
+      <button class="btn small" id="subdealer-submit-btn">Готово</button>
+    </div>
+    <div id="subdealer-requests"></div>
+    <div class="card" id="my-subdealers-card" hidden>
+      <h2>Мои субдилеры</h2>
+      <div class="hint" style="margin-bottom:10px;">Наценка — процент, на который цены для субдилера выше базовых. Разница начисляется вам бонусом после статуса «Готов».</div>
+      <div id="my-subdealers" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
   </section>
 
   <section id="tab-profile" class="tab-pane" hidden>
+    <div class="card" id="bonus-card" hidden>
+      <h2>Бонусы</h2>
+      <div class="stat-row">
+        <div class="stat"><div class="num" id="bonus-balance">0 ₽</div><div class="label">доступно</div></div>
+      </div>
+      <div class="hint" id="bonus-hint" style="margin-top:8px;"></div>
+    </div>
     <div class="card" id="profile-card">
       <h2>Профиль</h2>
       <div class="hint" id="profile-email-line" style="margin-bottom:10px;"></div>
@@ -818,7 +858,7 @@ let notifRef = 0;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
 // Роль «Партнёр» временно отключена. Для включения установите true.
 const PARTNER_ROLE_ENABLED = false;
-const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
+const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', subdealer: 'Субдилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
 const SHOW_ORDER_STATUSES = true;
 const PUSH_VAPID_PUBLIC_KEY = 'BKA-BVDvMTunsbSl0WH7MCjBKUgDJFSKIoZPsvgFCMSrKa1DYQnWmIiBGGrDK3CW_w4757BgKahCaTpyepOYS4E';
 const ORDER_DELETE_WINDOW_MS = 60 * 60 * 1000;
@@ -942,12 +982,16 @@ function hasVariantChoice() { return currentCat().variants.length > 1; }
 function isMansardMeshVariant() { return state.cat === 'mansard' && state.variantIdx === 1; }
 function isGlobalAdmin(user) { return !!user && (user.role === 'superadmin' || user.role === 'superowner'); }
 function isAdmin(user) { return !!user && (isGlobalAdmin(user) || (PARTNER_ROLE_ENABLED && user.role === 'owner')); }
+function isDealer(user) { return !!user && user.role === 'dealer'; }
+function isSubdealer(user) { return !!user && user.role === 'subdealer'; }
 function isAssembler(user) { return !!user && user.role === 'assembler'; }
 function canMakeKp(user) {
   if (!user) return false;
   if (user.role === 'owner') return PARTNER_ROLE_ENABLED;
-  return ['superadmin', 'superowner', 'dealer'].includes(user.role);
+  return ['superadmin', 'superowner', 'dealer', 'subdealer'].includes(user.role);
 }
+function canCreateSubdealer(user) { return !!user && user.role === 'dealer'; }
+function canManageSubdealerRequests(user) { return isGlobalAdmin(user); }
 function isRegularMeshItem(item) {
   if (!item) return false;
   const cat = String(item.catId || '').toLowerCase();
@@ -978,6 +1022,7 @@ function emptyDb() {
     settings: { company: { ...DEFAULT_COMPANY } },
     orderSeq: 0,
     contractSeq: 100,
+    subdealerRequests: [],
   };
 }
 function loadDb() {
@@ -1002,6 +1047,7 @@ function loadDb() {
       }
       db.orderSeq = Number(data.orderSeq) || 0;
       db.contractSeq = Number(data.contractSeq) >= 100 ? Number(data.contractSeq) : 100;
+      if (Array.isArray(data.subdealerRequests)) db.subdealerRequests = data.subdealerRequests;
       if (!db.users.some(u => u.role === 'superadmin')) {
         const firstOwner = db.users.filter(u => u.role === 'owner')
           .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))[0];
@@ -1160,6 +1206,8 @@ function profileFromRow(r) {
     org: r.org || '',
     role: r.role,
     markup: Number(r.markup) || 0,
+    bonusRate: Number(r.bonus_rate) || 0,
+    bonusBalance: Number(r.bonus_balance) || 0,
     ownerId: r.owner_id || null,
     parentId: r.parent_id || null,
     blocked: !!r.blocked,
@@ -1182,6 +1230,7 @@ function orderFromRow(r) {
     id: r.id,
     num: Number(r.num) || 0,
     userId: r.user_id,
+    dealerId: r.dealer_id || null,
     ownerId: r.owner_id || null,
     userName: r.user_name || '',
     userEmail: '',
@@ -1193,6 +1242,11 @@ function orderFromRow(r) {
     total: Number(r.total) || 0,
     status: r.status || 'new',
     maxSent: !!r.max_sent,
+    subtotal: Number(r.subtotal) || (Number(r.total) || 0) + (Number(r.bonus_used) || 0),
+    bonusUsed: Number(r.bonus_used) || 0,
+    bonusCredited: !!r.bonus_credited,
+    bonusAmount: Number(r.bonus_amount) || 0,
+    bonusDealerId: r.bonus_dealer_id || null,
     contractNumber: Number(r.contract_number) || (contractData && Number(contractData.number)) || undefined,
     contractData,
     createdAt: r.created_at,
@@ -1200,15 +1254,17 @@ function orderFromRow(r) {
 }
 
 async function cloudLoadAll() {
-  const [profiles, orders, settings, states] = await Promise.all([
+  const [profiles, orders, settings, states, subdealerRequests] = await Promise.all([
     sbRequest('/rest/v1/profiles?select=*'),
     sbRequest('/rest/v1/orders?select=*&order=created_at.desc'),
     sbRequest('/rest/v1/app_settings?select=*&id=eq.1'),
     sbRequest('/rest/v1/user_state?select=*'),
+    sbRequest('/rest/v1/subdealer_requests?select=*&order=created_at.desc').catch(() => []),
   ]);
   const next = emptyDb();
   next.users = Array.isArray(profiles) ? profiles.map(profileFromRow) : [];
   next.orders = Array.isArray(orders) ? orders.map(orderFromRow) : [];
+  next.subdealerRequests = Array.isArray(subdealerRequests) ? subdealerRequests : [];
   if (Array.isArray(settings) && settings[0] && settings[0].company) {
     next.settings.company = Object.assign({}, DEFAULT_COMPANY, settings[0].company);
   }
@@ -1954,8 +2010,69 @@ function markupSourceForUser(user) {
   return owner || null;
 }
 function effectiveMarkupForUser(user) {
+  if (user && user.role === 'subdealer') {
+    return (Number(user.markup) || 0) + (Number(user.bonusRate) || 0);
+  }
   const src = markupSourceForUser(user);
   return src ? (Number(src.markup) || 0) : 0;
+}
+function bonusEligibleForDealer(user) {
+  return !!user && user.role === 'dealer' && !user.blocked;
+}
+function bonusBalanceForUser(user) {
+  if (!user || user.role !== 'dealer') return 0;
+  return Math.max(0, Number(user.bonusBalance) || 0);
+}
+function pendingBonusForDealer(dealerId) {
+  return (db.orders || []).reduce((sum, o) => {
+    if (o.bonusCredited || !o.dealerId || o.dealerId !== dealerId) return sum;
+    const sub = (db.users || []).find(u => u.id === o.userId);
+    if (!sub || sub.role !== 'subdealer') return sum;
+    const rate = Number(sub.bonusRate) || 0;
+    if (rate <= 0) return sum;
+    const items = Array.isArray(o.items) ? o.items : [];
+    if (!items.length) return sum;
+    const complete = o.status === 'done' && items.every(it => (it.assemblyStatus || 'pending') === 'done');
+    if (!complete) return sum;
+    const total = items.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0);
+    return sum + Math.round(total * rate / 100);
+  }, 0);
+}
+function bonusDealerForOrder(order) {
+  if (!order) return null;
+  const userId = order.userId || '';
+  const orderDealerId = order.dealerId || '';
+  return (db.users || []).find(u => u.role === 'dealer' && (u.id === userId || u.id === orderDealerId)) || null;
+}
+function orderBonusInfo(order) {
+  const dealer = bonusDealerForOrder(order);
+  if (!dealer) return null;
+  const sub = (db.users || []).find(u => u.id === order.userId) || null;
+  const rate = sub && sub.role === 'subdealer' ? (Number(sub.bonusRate) || 0) : 0;
+  const items = Array.isArray(order.items) ? order.items : [];
+  const complete = order.status === 'done' && items.length > 0 && items.every(it => (it.assemblyStatus || 'pending') === 'done');
+  if (!complete || rate <= 0) return null;
+  const total = items.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0);
+  const amount = Math.round(total * rate / 100);
+  return amount > 0 ? { dealer, amount, rate, total } : null;
+}
+function creditSubdealerBonus(order) {
+  const info = orderBonusInfo(order);
+  if (!info || order.bonusCredited) return false;
+  info.dealer.bonusBalance = (Number(info.dealer.bonusBalance) || 0) + info.amount;
+  order.bonusCredited = true;
+  order.bonusDealerId = info.dealer.id;
+  order.bonusAmount = info.amount;
+  saveDb();
+  renderProfile();
+  return true;
+}
+function setOrderStatusDoneLocal(order) {
+  if (!order) return;
+  order.status = 'done';
+  creditSubdealerBonus(order);
+  saveDb();
+  renderOrders();
 }
 function priceForUser(retail, user) {
   if (retail == null) return null;
@@ -2422,6 +2539,7 @@ function renderAssembly() {
     try {
       const items = await sbRpc('update_assembly_status', { p_order_id: order.id, p_idx: idx, p_status: newStatus });
       if (Array.isArray(items)) order.items = items; else item.assemblyStatus = newStatus;
+      if (order.status === 'done' && (order.items || []).every(it => (it.assemblyStatus || 'pending') === 'done')) creditSubdealerBonus(order);
       saveDb();
       renderOrders();
     } catch (e) {
@@ -2488,11 +2606,13 @@ function buildOrdersReportHtml(list, from, to) {
   const rows = list.map((o, i) => {
     const c = o.client || {};
     const items = (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} (${it.qty} шт)`).join('; ');
-    return `<tr><td>${i + 1}</td><td>${esc(o.num)}</td><td>${esc(fmtDateTime(o.createdAt))}</td><td>${esc(o.userName || '')}</td><td>${esc(c.name || '')}${c.phone ? '<br>' + esc(c.phone) : ''}</td><td>${esc(items)}</td><td class="r">${fmtRub(o.total)}</td><td>${o.maxSent ? 'Отправлено' : 'Не отправлено'}</td></tr>`;
+    const bu = Number(o.bonusUsed) || 0;
+    return `<tr><td>${i + 1}</td><td>${esc(o.num)}</td><td>${esc(fmtDateTime(o.createdAt))}</td><td>${esc(o.userName || '')}</td><td>${esc(c.name || '')}${c.phone ? '<br>' + esc(c.phone) : ''}</td><td>${esc(items)}</td>${bu > 0 ? `<td class="r">−${fmtRub(bu)}</td>` : '<td class="r">—</td>'}<td class="r">${fmtRub(o.total)}</td><td>${o.maxSent ? 'Отправлено' : 'Не отправлено'}</td></tr>`;
   }).join('');
   const sum = list.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const bonusSum = list.reduce((s, o) => s + (Number(o.bonusUsed) || 0), 0);
   const period = (from || to) ? `Период: ${from ? fmtDate(from) : '—'} — ${to ? fmtDate(to) : '—'}` : 'Период: за всё время';
-  return `${docHeaderHtml()}<h1>Отчёт по заказам</h1><div class="doc-sub">${esc(period)} · Заказов: ${list.length}</div><table class="doc-table"><thead><tr><th>№</th><th>Заказ</th><th>Дата</th><th>Оформил</th><th>Клиент</th><th>Состав</th><th class="r">Итого, ₽</th><th>Отправка</th></tr></thead><tbody>${rows || '<tr><td colspan="8">Заказов за период нет</td></tr>'}</tbody></table><p class="doc-note"><b>Итого по отчёту: ${fmtRub(sum)} ₽</b></p>`;
+  return `${docHeaderHtml()}<h1>Отчёт по заказам</h1><div class="doc-sub">${esc(period)} · Заказов: ${list.length}</div><table class="doc-table"><thead><tr><th>№</th><th>Заказ</th><th>Дата</th><th>Оформил</th><th>Клиент</th><th>Состав</th><th class="r">Списаны бонусы, ₽</th><th class="r">Итого, ₽</th><th>Отправка</th></tr></thead><tbody>${rows || '<tr><td colspan="9">Заказов за период нет</td></tr>'}</tbody></table><p class="doc-note"><b>Итого по отчёту: ${fmtRub(sum)} ₽</b>${bonusSum > 0 ? ` · Списано бонусов: ${fmtRub(bonusSum)} ₽` : ''}</p>`;
 }
 function buildAssemblyReportHtml(entries, from, to) {
   const rows = entries.map(({ order, item, idx }, i) => {
@@ -2552,11 +2672,12 @@ function downloadOrdersCsv() {
     return;
   }
   const list = reportOrders();
-  const head = ['Номер','Дата','Оформил','Телефон','Клиент','Телефон клиента','Адрес','Комментарий','Состав','Сумма','Отправка'];
+  const head = ['Номер','Дата','Оформил','Телефон','Клиент','Телефон клиента','Адрес','Комментарий','Состав','Списаны бонусы, ₽','Сумма','Отправка'];
   const lines = [head.map(q).join(';')];
   list.forEach(o => {
     const c = o.client || {};
-    lines.push([o.num, fmtDateTime(o.createdAt), o.userName || '', o.userPhone || '', c.name || '', c.phone || '', c.address || '', c.comment || '', (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} ${it.qty}шт`).join('; '), Math.round(Number(o.total) || 0), o.maxSent ? 'Отправлено' : 'Не отправлено'].map(q).join(';'));
+    const bu = Math.round(Number(o.bonusUsed) || 0);
+    lines.push([o.num, fmtDateTime(o.createdAt), o.userName || '', o.userPhone || '', c.name || '', c.phone || '', c.address || '', c.comment || '', (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} ${it.qty}шт`).join('; '), bu > 0 ? bu : '', Math.round(Number(o.total) || 0), o.maxSent ? 'Отправлено' : 'Не отправлено'].map(q).join(';'));
   });
   downloadTextFile('Заказы-' + (from || 'начало') + '-' + (to || 'конец') + '.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -2831,6 +2952,7 @@ function makeCartItem() {
   const item = {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
+    ownerDealerId: currentUser && currentUser.ownerId ? currentUser.ownerId : null,
     catName: c.name,
     variantName: v.name,
     details: parts.join(' · '),
@@ -2873,6 +2995,8 @@ function addToCart() {
 function renderCart() {
   if (!currentUser) return;
   const cart = getCart();
+  const empty = !cart.length;
+  const kpAllowed = canMakeKp(currentUser);
   $('cart-count').textContent = cartQty(cart);
   $('cart-total').textContent = fmtMoney(cartTotal(cart));
   const list = $('cart-list');
@@ -2917,12 +3041,24 @@ function renderCart() {
   if (document.activeElement !== $('client-phone')) $('client-phone').value = cl.phone;
   if (document.activeElement !== $('client-address')) $('client-address').value = cl.address;
   if (document.activeElement !== $('client-comment')) $('client-comment').value = cl.comment;
-  const empty = !cart.length;
-  const kpAllowed = canMakeKp(currentUser);
+  const balance = bonusBalanceForUser(currentUser);
+  const bonusAllowed = isDealer(currentUser) && balance > 0 && cart.length > 0;
+  const bonusCard = $('bonus-use-card');
+  const bonusInput = $('bonus-use-input');
+  const bonusHint = $('bonus-use-hint');
+  if (bonusCard) bonusCard.hidden = !bonusAllowed;
+  if (bonusInput) {
+    bonusInput.max = String(Math.max(0, Math.min(balance, Math.round(cartTotal(cart)))));
+    if (!bonusAllowed) bonusInput.value = '';
+    else if (Number(bonusInput.value) > balance) bonusInput.value = String(balance);
+  }
+  if (bonusHint) bonusHint.textContent = bonusAllowed ? `Доступно бонусов: ${fmtMoney(balance)}. Списание уменьшает сумму заказа.` : '';
+  const bonusNow = Math.max(0, Math.min(balance, Math.round(cartTotal(cart)), Number(bonusInput && bonusInput.value) || 0));
+  const toPay = Math.max(0, Math.round(cartTotal(cart)) - bonusNow);
   const kpBtn = $('make-kp-btn');
   if (kpBtn) kpBtn.hidden = !kpAllowed;
   const cartHint = $('cart-hint');
-  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.';
+  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.' + (bonusNow > 0 ? ` Списано бонусов: ${fmtMoney(bonusNow)}. К оплате: ${fmtMoney(toPay)}.` : '');
   ['make-kp-btn', 'make-contract-btn', 'send-order-btn', 'clear-cart-btn'].forEach(id => { $(id).disabled = empty; });
 }
 
@@ -2946,6 +3082,11 @@ function buildOrderMessage(order) {
     lines.push(`${i + 1}. ${it.catName} — ${it.details || ''}; ${it.width}×${it.height} мм; ${it.qty} шт × ${fmtRub(it.unitPrice)} ₽ = ${fmtRub(it.unitPrice * it.qty)} ₽`);
   });
   lines.push('');
+  const subtotal = Number(order.subtotal) || cartTotal(order.items || []);
+  if (Number(order.bonusUsed) > 0) {
+    lines.push(`Сумма изделий: ${fmtRub(subtotal)} ₽`);
+    lines.push(`Списаны бонусы: ${fmtRub(order.bonusUsed)} ₽`);
+  }
   lines.push(`Итого: ${fmtRub(order.total)} ₽`);
   return lines.join('\n').slice(0, 3900);
 }
@@ -2983,17 +3124,23 @@ async function submitOrder() {
   const cl = getCartClient();
   const now = new Date();
   const nextOrderNum = Math.max(0, ...db.orders.map(o => Number(o.num) || 0)) + 1;
+  const dealerId = isSubdealer(currentUser) ? (currentUser.ownerId || orderBranchOwnerId(currentUser)) : null;
   const orderItems = cart.map(x => {
     const base = { ...x };
     const cfg = assemblyCutConfigForItem(base);
     const wage = Number(x.assemblyPrice) > 0 ? Number(x.assemblyPrice) : assemblyWageForItem(cfg ? { ...base, cutConfig: cfg } : base);
-    return { ...base, assemblyPrice: wage };
+    return { ...base, assemblyPrice: wage, dealerId };
   });
   const baseClient = { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' };
+  const subtotal = cartTotal(orderItems);
+  const bonusRequested = Math.max(0, Number($('bonus-use-input') && $('bonus-use-input').value) || 0);
+  const bonusBalance = bonusBalanceForUser(currentUser);
+  const bonusUsed = isDealer(currentUser) ? Math.max(0, Math.min(bonusBalance, Math.round(subtotal), Math.round(bonusRequested))) : 0;
   const order = {
     id: 'ord-' + now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
     num: nextOrderNum,
     userId: currentUser.id,
+    dealerId,
     ownerId: orderBranchOwnerId(currentUser),
     userName: String(currentUser.name || '').trim(),
     userEmail: '',
@@ -3002,7 +3149,9 @@ async function submitOrder() {
     userRole: currentUser.role,
     client: baseClient,
     items: orderItems,
-    total: cartTotal(orderItems),
+    subtotal,
+    bonusUsed,
+    total: Math.max(0, subtotal - bonusUsed),
     status: 'new',
     createdAt: now.toISOString(),
     maxSent: false,
@@ -3026,7 +3175,10 @@ async function submitOrder() {
       user_role: order.userRole,
       client: order.client,
       items: order.items,
+      subtotal,
       total: order.total,
+      bonus_used: bonusUsed,
+      dealer_id: dealerId,
       status: order.status,
       max_sent: false,
       created_at: order.createdAt,
@@ -3038,6 +3190,13 @@ async function submitOrder() {
     order.contractNumber = order.num;
     order.contractData.number = order.num;
     order.client.__contract.number = order.num;
+    order.bonusUsed = bonusUsed;
+    order.dealerId = dealerId;
+    if (bonusUsed > 0) {
+      db.users.forEach(u => { if (u.id === currentUser.id) u.bonusBalance = Math.max(0, (Number(u.bonusBalance) || 0) - bonusUsed); });
+      currentUser.bonusBalance = Math.max(0, (Number(currentUser.bonusBalance) || 0) - bonusUsed);
+      try { await sbRpc('spend_dealer_bonus', { p_order_id: order.id, p_amount: bonusUsed }); } catch (spendErr) { console.warn('spend_dealer_bonus:', spendErr); }
+    }
     db.orderSeq = Math.max(Number(db.orderSeq) || 0, order.num);
     try {
       const assigned = await sbRpc('assign_assembly', { p_order_id: order.id });
@@ -3112,6 +3271,8 @@ function orderCardHtml(o, isOwner) {
   if (c.address) clientParts.push(esc(c.address));
   if (c.comment) clientParts.push('(' + esc(c.comment) + ')');
   const itemsHtml = (o.items || []).map(it => `<li><b>${esc(it.catName)}</b>: ${esc(it.details || '')}; ${esc(it.width)}×${esc(it.height)} мм; ${esc(it.qty)} шт × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.unitPrice * it.qty)}</li>`).join('');
+  const bonusUsedVal = Number(o.bonusUsed) || 0;
+  const bonusLine = bonusUsedVal > 0 ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)}${isOwner ? ' · сумма изделий: ' + fmtMoney((Number(o.subtotal) || (Number(o.total) || 0) + bonusUsedVal)) : ''}</div>` : '';
   return `<div class="order-card ${SHOW_ORDER_STATUSES && status === 'done' ? 'done' : ''}">
     <div class="order-head">
       <div>
@@ -3122,6 +3283,7 @@ function orderCardHtml(o, isOwner) {
     </div>
     <div class="order-client">${clientParts.length ? clientParts.join(' · ') : '<span class="muted">Клиент не указан</span>'}</div>
     <ul class="order-items">${itemsHtml}</ul>
+    ${bonusLine}
     <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
     <div class="order-actions">
       <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
@@ -3165,7 +3327,8 @@ function renderOrders() {
       return;
     }
     o.status = next;
-    saveDb();
+    if (next === 'done') setOrderStatusDoneLocal(o);
+    else saveDb();
     renderOrders();
   }));
   document.querySelectorAll('#orders-list [data-act="del"]').forEach(btn => btn.addEventListener('click', async () => {
@@ -3197,7 +3360,7 @@ function renderOrders() {
 }
 
 /* ============ Печатные формы ============ */
-function docHeaderHtml(org) {
+function docHeaderHtml(org, hideBrand = false) {
   const company = org && (org.name || org.address || org.phone)
     ? `<div class="doc-company">
         ${org.name ? `<div class="doc-company-name">${esc(org.name)}</div>` : ''}
@@ -3205,8 +3368,9 @@ function docHeaderHtml(org) {
         ${org.phone ? `<div>${esc(org.phone)}</div>` : ''}
       </div>`
     : '';
+  const logo = hideBrand ? '' : `<img class="doc-logo" src="${logoDataUrl}" alt="СеткаМастер">`;
   return `<div class="doc-head">
-    <img class="doc-logo" src="${logoDataUrl}" alt="СеткаМастер">
+    ${logo}
     ${company}
   </div>`;
 }
@@ -3252,7 +3416,7 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
     ? `<div class="doc-to"><b>Исполнитель:</b> ${esc(authorName)}${authorPhone ? ' · тел.: ' + esc(authorPhone) : ''}</div>`
     : '';
   return `<div class="docdoc">
-    ${docHeaderHtml(org)}
+    ${docHeaderHtml(org, isDealerDoc)}
     <h1>Коммерческое предложение</h1>
     <div class="doc-sub">${num}от ${dateStr}${docCity ? ' · г. ' + esc(docCity) : ''}</div>
     ${execLine}
@@ -3363,7 +3527,7 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     </div>`;
   }).join('');
   return `<div class="docdoc">
-    ${docHeaderHtml(org)}
+    ${docHeaderHtml(org, isDealerDoc)}
     <h1>${isDraft ? 'Проект договора' : 'Договор № ' + esc(num)}</h1>
     <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}${isDraft ? '<br>Номер будет присвоен после отправки заказа' : ''}</div>
     <p class="doc-p">${partySentence}, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
@@ -3962,8 +4126,9 @@ function renderUsers() {
   fillUserRoleOptions();
   const el = $('users-list');
   if (!el) return;
-  const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, measurer: 4, installer: 5, measurer_installer: 6, assembler: 7 };
+  const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, subdealer: 4, measurer: 5, installer: 6, measurer_installer: 7, assembler: 8 };
   const users = visibleUsersFor(currentUser).filter(u => PARTNER_ROLE_ENABLED || u.role !== 'owner').sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
+  // Субдилер виден владельцу/суперадмину как обычный пользователь своей ветки.
   el.innerHTML = users.map(u => {
     const branch = (u.role === 'owner' || isGlobalAdmin(u)) ? '' : findOwnerName(u);
     const meta = [u.email, u.phone, u.org, branch ? 'ветка: ' + branch : ''].filter(Boolean).map(esc).join(' · ');
@@ -4037,17 +4202,159 @@ function renderUsers() {
     saveDb(); renderUsers(); toast('Пользователь удалён');
   }));
 }
+function subdealerRequestCard(req) {
+  const r = req || {};
+  const name = r.name || r.fio || '';
+  const email = r.email || '';
+  const phone = r.phone || '';
+  const status = r.status || 'pending';
+  const dealer = db.users.find(u => u.id === r.dealer_id || u.id === r.dealerId) || null;
+  const dealerName = dealer ? (dealer.name || dealer.email) : (r.dealer_name || r.dealerName || '');
+  const markupVal = Number(r.markup) || 0;
+  const canAct = isGlobalAdmin(currentUser) && status === 'pending';
+  return `<div class="user-card" data-subreq="${esc(r.id || '')}">
+    <div>
+      <div class="user-name">${esc(name || email || 'Без имени')}</div>
+      <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${esc([email, phone, markupVal > 0 ? 'наценка: ' + markupVal + '%' : '', dealerName ? 'дилер: ' + dealerName : ''].filter(Boolean).join(' · '))}</div>
+      ${r.message ? `<div class="meta" style="font-size:12px;color:var(--muted);">${esc(r.message)}</div>` : ''}
+    </div>
+    <div class="user-actions">
+      <span class="badge">${status === 'approved' ? 'Подключён' : (status === 'rejected' ? 'Отклонён' : 'На рассмотрении')}</span>
+      ${canAct ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn small" data-subreq-approve="${esc(r.id || '')}">Подключить</button>
+        <button class="btn small secondary" style="width:auto;" data-subreq-reject="${esc(r.id || '')}">Отклонить</button>
+      </div>` : ''}
+    </div>
+  </div>`;
+}
+function renderSubdealerRequests() {
+  const listEl = $('subdealer-requests');
+  const pendingEl = $('pending-subdealers');
+  const card = $('pending-subdealers-card');
+  const all = Array.isArray(db.subdealerRequests) ? db.subdealerRequests : [];
+  if (listEl) {
+    const mine = isDealer(currentUser) ? all.filter(r => r.dealer_id === currentUser.id || r.dealerId === currentUser.id) : [];
+    listEl.innerHTML = mine.length ? `<div style="display:flex; flex-direction:column; gap:10px;">${mine.map(subdealerRequestCard).join('')}</div>` : '';
+  }
+  const myCard = $('my-subdealers-card');
+  const myEl = $('my-subdealers');
+  if (myCard && myEl) {
+    const subs = isDealer(currentUser) ? (db.users || []).filter(u => u.role === 'subdealer' && (u.ownerId === currentUser.id || u.parentId === currentUser.id)) : [];
+    myCard.hidden = !isDealer(currentUser);
+    myEl.innerHTML = subs.length ? subs.map(u => `<div class="user-card">
+      <div>
+        <div class="user-name">${esc(u.name || u.email || 'Субдилер')}</div>
+        <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${esc([u.email, u.phone].filter(Boolean).join(' · '))}</div>
+      </div>
+      <div class="user-actions" style="display:flex; align-items:center; gap:6px;">
+        <input type="number" inputmode="decimal" step="0.5" min="0" max="1000" data-subrate-input="${esc(u.id)}" value="${Number(u.bonusRate) || 0}" style="width:84px; padding:6px 8px; border:1px solid var(--border); border-radius:8px;">
+        <span style="font-size:13px;">% наценка</span>
+        <button class="btn small" data-subrate-save="${esc(u.id)}">Сохранить</button>
+      </div>
+    </div>`).join('') : '<div class="empty">Подключённых субдилеров пока нет.</div>';
+  }
+  if (pendingEl && card) {
+    const can = canManageSubdealerRequests(currentUser);
+    card.hidden = !can;
+    const pending = all.filter(r => (r.status || 'pending') === 'pending');
+    pendingEl.innerHTML = can ? (pending.length ? `<div style="display:flex;flex-direction:column; gap:10px;">${pending.map(subdealerRequestCard).join('')}</div>` : '<div class="empty">Заявок пока нет.</div>') : '';
+  }
+}
+async function saveSubdealerRate(userId) {
+  if (!isDealer(currentUser)) return;
+  const input = document.querySelector(`[data-subrate-input="${userId}"]`);
+  const rate = Number(input && input.value) || 0;
+  if (!Number.isFinite(rate) || rate < 0 || rate > 1000) { toast('Укажите корректную наценку (0–1000 %)'); return; }
+  try {
+    await sbRpc('set_subdealer_bonus_rate', { p_user_id: userId, p_rate: rate });
+  } catch (e) {
+    console.warn('set_subdealer_bonus_rate:', e);
+    toast('Не удалось сохранить наценку: ' + (e.message || e));
+    return;
+  }
+  const su = (db.users || []).find(u => u.id === userId);
+  if (su) su.bonusRate = rate;
+  saveDb();
+  renderSubdealerRequests();
+  toast('Наценка сохранена');
+}
+async function submitSubdealerRequest() {
+  if (!canCreateSubdealer(currentUser)) return showAuthError('subdealer-error', 'Недостаточно прав.');
+  showAuthError('subdealer-error', '');
+  const name = $('subdealer-name').value.trim();
+  const email = normalizeEmail($('subdealer-email').value);
+  const phone = formatPhoneRu($('subdealer-phone').value);
+  const org = $('subdealer-org').value.trim();
+  const markupRaw = $('subdealer-markup') ? String($('subdealer-markup').value || '').replace(',', '.').trim() : '';
+  const markup = markupRaw === '' ? 0 : Number(markupRaw);
+  if (!name) return showAuthError('subdealer-error', 'Укажите ФИО.');
+  if (!isValidPhoneRu(phone)) return showAuthError('subdealer-error', 'Укажите телефон в формате +7 (___) ___-__-__.');
+  if (!isEmail(email)) return showAuthError('subdealer-error', 'Укажите корректный e-mail.');
+  if (!Number.isFinite(markup) || markup < 0 || markup > 1000) return showAuthError('subdealer-error', 'Укажите корректную наценку (0–1000 %).');
+  if (findUserByEmail(email)) return showAuthError('subdealer-error', 'Пользователь с таким e-mail уже существует.');
+  let req = null;
+  try {
+    const res = await sbRpc('create_subdealer_request', { p_name: name, p_email: email, p_phone: phone, p_org: org, p_markup: markup });
+    req = Array.isArray(res) ? res[0] : res;
+  } catch (e) {
+    console.warn('create_subdealer_request:', e);
+    return showAuthError('subdealer-error', sbAuthErrorText(e));
+  }
+  if (req) db.subdealerRequests.unshift(req);
+  saveDb();
+  $('subdealer-name').value = ''; $('subdealer-email').value = ''; $('subdealer-phone').value = ''; $('subdealer-org').value = '';
+  if ($('subdealer-markup')) $('subdealer-markup').value = '';
+  renderSubdealerRequests();
+  toast('Заявка отправлена владельцу и суперадмину');
+}
+async function approveSubdealerRequest(id) {
+  if (!canManageSubdealerRequests(currentUser)) return;
+  const req = (db.subdealerRequests || []).find(r => r.id === id);
+  if (!req) return;
+  const pass = prompt('Пароль для субдилера «' + (req.name || req.email) + '» (не менее 6 символов):', '');
+  if (pass == null) return;
+  if (String(pass).length < 6) { alert('Пароль должен быть не менее 6 символов.'); return; }
+  try {
+    const res = await sbAdminAction('approve_subdealer_request', { requestId: id, password: String(pass) });
+    const created = res && res.user ? profileFromRow(res.user) : null;
+    if (created && !db.users.some(u => u.id === created.id)) db.users.push(created);
+    req.status = 'approved';
+    saveDb();
+    renderSubdealerRequests();
+    renderUsers();
+    toast('Субдилер подключён');
+  } catch (e) {
+    console.warn('approve_subdealer_request:', e);
+    toast('Не удалось подключить субдилера: ' + (e.message || e));
+  }
+}
+async function rejectSubdealerRequest(id) {
+  if (!canManageSubdealerRequests(currentUser)) return;
+  const req = (db.subdealerRequests || []).find(r => r.id === id);
+  if (!req) return;
+  if (!confirm('Отклонить заявку на подключение субдилера «' + (req.name || req.email) + '»?')) return;
+  try {
+    await sbRpc('reject_subdealer_request', { p_request_id: id });
+    req.status = 'rejected';
+    saveDb();
+    renderSubdealerRequests();
+    toast('Заявка отклонена');
+  } catch (e) {
+    console.warn('reject_subdealer_request:', e);
+    toast('Не удалось отклонить заявку: ' + (e.message || e));
+  }
+}
 function fillUserRoleOptions() {
   const sel = $('new-user-role');
   if (!sel) return;
   const global = isGlobalAdmin(currentUser);
-  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
+  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'subdealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
   const prev = sel.value;
   const roles = allowed.filter(r => (PARTNER_ROLE_ENABLED || r !== 'owner') && !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
   sel.innerHTML = roles.map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
   if (roles.includes(prev)) sel.value = prev;
   const orgField = $('new-user-org') && $('new-user-org').closest('.field');
-  const syncOrgField = () => { if (orgField) orgField.hidden = ['dealer', 'assembler'].includes(sel.value); };
+  const syncOrgField = () => { if (orgField) orgField.hidden = ['dealer', 'subdealer', 'assembler'].includes(sel.value); };
   sel.onchange = syncOrgField;
   syncOrgField();
 }
@@ -4065,7 +4372,7 @@ async function createUserFromForm() {
   if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
   if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
   if (pass.length < 6) return showAuthError('new-user-error', 'Пароль — не менее 6 символов.');
-  const allowed = (isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler']).filter(r => PARTNER_ROLE_ENABLED || r !== 'owner');
+  const allowed = (isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'subdealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler']).filter(r => PARTNER_ROLE_ENABLED || r !== 'owner');
   if (!allowed.includes(role)) return showAuthError('new-user-error', 'Выберите роль.');
   if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
   let created;
@@ -4093,7 +4400,7 @@ async function editUserByAdmin(userId) {
   const phone = formatPhoneRu(phoneRaw);
   if (!isValidPhoneRu(phone)) { alert('Укажите телефон в формате +7 (___) ___-__-__.'); return; }
   let address;
-  if (u.role === 'owner' || u.role === 'dealer') {
+  if (u.role === 'owner' || u.role === 'dealer' || u.role === 'subdealer') {
     address = prompt('Адрес:', (u.requisites && u.requisites.address) || '');
     if (address == null) return;
   }
@@ -4119,8 +4426,17 @@ async function editUserByAdmin(userId) {
 }
 
 /* ============ Профиль и настройки ============ */
+function applyHeaderBrand() {
+  if (!currentUser) return;
+  const isDealer = currentUser.role === 'dealer';
+  const logo = $('header-logo');
+  const title = $('app-title');
+  if (logo) logo.hidden = isDealer;
+  if (title) title.hidden = isDealer;
+}
 function refreshHeaderUser() {
   if (!currentUser) return;
+  applyHeaderBrand();
   $('header-user').textContent = ROLE_LABELS[currentUser.role] || currentUser.role || 'Рабочее приложение';
 }
 function renderProfile() {
@@ -4146,11 +4462,35 @@ function renderProfile() {
   if (phoneField) phoneField.hidden = isDealer;
   if (orgField) orgField.hidden = isDealer;
   const canEditCompany = isGlobal;
-  $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer' || u.role === 'measurer_installer';
+  $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer' || u.role === 'measurer_installer' || u.role === 'subdealer';
   $('profile-markup').value = Number(u.markup) || 0;
   $('owner-company-card').hidden = !canEditCompany;
   $('partner-company-card').hidden = !isPartner;
   $('dealer-company-card').hidden = !isDealer;
+  const bonusCard = $('bonus-card');
+  if (bonusCard) {
+    const showBonus = isDealer;
+    bonusCard.hidden = !showBonus;
+    if (showBonus) {
+      const bal = bonusBalanceForUser(u);
+      const balEl = $('bonus-balance');
+      if (balEl) balEl.textContent = fmtMoney(bal);
+      const hintEl = $('bonus-hint');
+      if (hintEl) {
+        const credited = (db.orders || []).filter(o => o.bonusCredited && (Number(o.bonusAmount) || 0) > 0 && (o.bonusDealerId === u.id || o.dealerId === u.id));
+        const lines = credited.map(o => {
+          const sub = (db.users || []).find(x => x.id === o.userId);
+          const subName = sub ? (sub.name || sub.email) : (o.userName || '');
+          return `${esc(subName || 'Субдилер')} — ${fmtMoney(Number(o.bonusAmount) || 0)} (заказ № ${esc(o.num)})`;
+        });
+        const pending = pendingBonusForDealer(u.id);
+        let html = lines.length ? '<div>Начислено:<br>' + lines.join('<br>') + '</div>' : '<div>Начислений пока нет.</div>';
+        if (pending > 0) html += `<div style="margin-top:6px;">Ожидает начисления (после статуса «Готов»): ${fmtMoney(pending)}</div>`;
+        html += '<div style="margin-top:6px;">Бонусы можно списать при оформлении заказа в корзине.</div>';
+        hintEl.innerHTML = html;
+      }
+    }
+  }
   $('company-card-hint').textContent = 'Используются в КП и договорах всех веток.';
   if (canEditCompany) {
     const c = globalRequisites();
@@ -4233,7 +4573,7 @@ async function saveContactCard(kind) {
   toast(isPartner ? 'Реквизиты партнёра сохранены' : 'Данные сохранены');
 }
 async function saveMarkup() {
-  if (!currentUser || ['measurer','installer','measurer_installer','assembler'].includes(currentUser.role)) return;
+  if (!currentUser || ['measurer','installer','measurer_installer','assembler','subdealer'].includes(currentUser.role)) return;
   const markup = Number($('profile-markup').value) || 0;
   try {
     await sbRpc('update_my_markup', { p_markup: markup });
@@ -4396,7 +4736,8 @@ function switchTab(tabId) {
   if (tabId === 'orders') renderOrders();
   if (tabId === 'cart') renderCart();
   if (tabId === 'profile') renderProfile();
-  if (tabId === 'users') renderUsers();
+  if (tabId === 'users') { renderUsers(); renderSubdealerRequests(); }
+  if (tabId === 'subdealer') renderSubdealerRequests();
   if (tabId === 'config') renderPrice();
 }
 
@@ -4413,9 +4754,12 @@ function enterApp(user) {
   $('appbar').hidden = false; $('tabs').hidden = false; $('main').hidden = false;
   const asm = isAssembler(user);
   $('tab-users-btn').hidden = !isAdmin(user);
+  const subdealerBtn = $('tab-subdealer-btn');
+  if (subdealerBtn) subdealerBtn.hidden = !canCreateSubdealer(user);
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => {
     if (b.dataset.tab === 'config' || b.dataset.tab === 'cart') b.hidden = asm;
     if (b.dataset.tab === 'users') b.hidden = !isAdmin(user) || asm;
+    if (b.dataset.tab === 'subdealer') b.hidden = !canCreateSubdealer(user);
   });
   refreshHeaderUser();
   resetDraftStateToDefault();
@@ -4537,6 +4881,8 @@ function bindApp() {
   $('make-kp-btn').addEventListener('click', () => showCartDoc('kp'));
   $('make-contract-btn').addEventListener('click', () => showCartDoc('contract'));
   $('send-order-btn').addEventListener('click', submitOrder);
+  const bonusInputEl = $('bonus-use-input');
+  if (bonusInputEl) bonusInputEl.addEventListener('input', () => { if (currentUser) renderCart(); });
   $('clear-cart-btn').addEventListener('click', () => {
     if (!currentUser || !getCart().length) return;
     if (!confirm('Очистить корзину?')) return;
@@ -4553,6 +4899,16 @@ function bindApp() {
   $('doc-close-btn').addEventListener('click', closeDocModal);
 
   $('create-user-btn').addEventListener('click', createUserFromForm);
+  const subdealerBtn = $('subdealer-submit-btn');
+  if (subdealerBtn) subdealerBtn.addEventListener('click', submitSubdealerRequest);
+  document.addEventListener('click', e => {
+    const appr = e.target.closest('[data-subreq-approve]');
+    if (appr) { approveSubdealerRequest(appr.dataset.subreqApprove); return; }
+    const rej = e.target.closest('[data-subreq-reject]');
+    if (rej) { rejectSubdealerRequest(rej.dataset.subreqReject); return; }
+    const srs = e.target.closest('[data-subrate-save]');
+    if (srs) { saveSubdealerRate(srs.dataset.subrateSave); }
+  });
   $('save-profile-btn').addEventListener('click', saveProfile);
   $('save-markup-btn').addEventListener('click', saveMarkup);
   $('save-company-btn').addEventListener('click', saveCompany);
