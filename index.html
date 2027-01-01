@@ -460,7 +460,7 @@
 
     <div id="cart-list" style="display:flex; flex-direction:column; gap:10px;"></div>
 
-    <div class="card">
+    <div class="card" id="cart-client-card">
       <h2>Клиент</h2>
       <div class="field"><label for="client-name">ФИО</label><input type="text" id="client-name" autocomplete="off"></div>
       <div class="field"><label for="client-phone">Телефон</label><input type="tel" id="client-phone" autocomplete="off"></div>
@@ -556,14 +556,14 @@
       <div class="field"><label for="subdealer-email">E-mail</label><input type="email" id="subdealer-email" autocomplete="off"></div>
       <div class="field"><label for="subdealer-phone">Телефон</label><input type="tel" id="subdealer-phone" autocomplete="off" inputmode="tel" placeholder="+7 (___) ___-__-__"></div>
       <div class="field"><label for="subdealer-org">Организация (необязательно)</label><input type="text" id="subdealer-org" autocomplete="off"></div>
-      <div class="field"><label for="subdealer-markup">Наценка, %</label><input type="number" id="subdealer-markup" inputmode="decimal" step="0.5" min="0" max="1000" placeholder="0"><div class="hint">На этот процент цены для субдилера выше базовых. Разница начисляется вам бонусом после статуса «Готов».</div></div>
+      <div class="field"><label for="subdealer-markup">Наценка, %</label><input type="number" id="subdealer-markup" inputmode="decimal" step="0.5" min="0" max="1000" placeholder="0"><div class="hint">На этот процент цены для субдилера выше цены дилера (наши цены со скидкой 30%). Разница начисляется вам бонусом после статуса «Готов».</div></div>
       <div class="error" id="subdealer-error"></div>
       <button class="btn small" id="subdealer-submit-btn">Готово</button>
     </div>
     <div id="subdealer-requests"></div>
     <div class="card" id="my-subdealers-card" hidden>
       <h2>Мои субдилеры</h2>
-      <div class="hint" style="margin-bottom:10px;">Наценка — процент, на который цены для субдилера выше базовых. Разница начисляется вам бонусом после статуса «Готов».</div>
+      <div class="hint" style="margin-bottom:10px;">Наценка — процент, на который цены для субдилера выше цены дилера (наши цены со скидкой 30%). Разница начисляется вам бонусом после статуса «Готов».</div>
       <div id="my-subdealers" style="display:flex; flex-direction:column; gap:10px;"></div>
     </div>
   </section>
@@ -588,7 +588,7 @@
     <div class="card" id="markup-card" hidden>
       <h2>Цены</h2>
       <div class="field"><label for="profile-markup">Наценка, %</label><input type="number" id="profile-markup" inputmode="decimal" step="0.5" min="0" max="200"></div>
-      <div class="hint">База для всех — чистая розница. Наценка прибавляется к рознице.</div>
+      <div class="hint" id="markup-hint">База для всех — чистая розница. Наценка прибавляется к рознице.</div>
       <button class="btn small" id="save-markup-btn" style="margin-top:10px;">Сохранить</button>
     </div>
 
@@ -858,7 +858,8 @@ let notifRef = 0;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
 // Роль «Партнёр» временно отключена. Для включения установите true.
 const PARTNER_ROLE_ENABLED = false;
-const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', subdealer: 'Субдилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
+const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', subdealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
+const DEALER_DISCOUNT_PCT = 30;
 const SHOW_ORDER_STATUSES = true;
 const PUSH_VAPID_PUBLIC_KEY = 'BKA-BVDvMTunsbSl0WH7MCjBKUgDJFSKIoZPsvgFCMSrKa1DYQnWmIiBGGrDK3CW_w4757BgKahCaTpyepOYS4E';
 const ORDER_DELETE_WINDOW_MS = 60 * 60 * 1000;
@@ -1290,7 +1291,7 @@ function syncUserStateImmediate() {
   const payload = {
     user_id: uid,
     cart: db.carts[uid] || [],
-    cart_client: db.cartClients[uid] || {},
+    cart_client: isDealerActor(currentUser) ? {} : (db.cartClients[uid] || {}),
     draft: db.drafts[uid] || null,
   };
   return sbUpsert('user_state', payload, 'user_id').catch(e => console.warn('user_state:', e));
@@ -1306,7 +1307,7 @@ function syncUserState() {
     const payload = {
       user_id: uid,
       cart: db.carts[uid] || [],
-      cart_client: db.cartClients[uid] || {},
+      cart_client: isDealerActor(currentUser) ? {} : (db.cartClients[uid] || {}),
       draft: db.drafts[uid] || null,
     };
     sbUpsert('user_state', payload, 'user_id').catch(e => console.warn('user_state:', e));
@@ -1464,7 +1465,7 @@ function resolveBranchOwner(user) {
   const superOwner = users.find(u => u.role === 'superowner') || null;
   if (user.role === 'superadmin') return superOwner || user;
   if (user.role === 'superowner') return user;
-  if (user.role === 'owner' || user.role === 'dealer') return user;
+  if (user.role === 'owner' || user.role === 'dealer' || user.role === 'subdealer') return user;
   let branch = user.ownerId ? users.find(u => u.id === user.ownerId) : null;
   let guard = 0;
   while (branch && !['superowner', 'owner', 'dealer'].includes(branch.role) && guard++ < 5) {
@@ -1479,7 +1480,7 @@ function documentOrgInfo(user) {
     return { name: company.legal || '', address: company.address || '', phone: company.phone || '', kind: 'owner' };
   }
   const r = owner.requisites || {};
-  if (owner.role === 'dealer') {
+  if (owner.role === 'dealer' || owner.role === 'subdealer') {
     return {
       name: String(owner.name || '').trim(),
       address: String(r.address || '').trim(),
@@ -1538,7 +1539,7 @@ function requisitesForUser(user) {
     const owner = (db && db.users || []).find(u => u.role === 'superowner');
     return { ...c, email: '', person: owner ? (owner.name || '') : '' };
   }
-  if (user.role === 'dealer') return dealerRequisitesFor(user);
+  if (user.role === 'dealer' || user.role === 'subdealer') return dealerRequisitesFor(user);
   const owner = resolveBranchOwner(user);
   if (owner && owner.role === 'owner') return partnerRequisitesFor(owner);
   const c = globalRequisites();
@@ -2074,11 +2075,31 @@ function setOrderStatusDoneLocal(order) {
   saveDb();
   renderOrders();
 }
+function isDealerActor(user) {
+  return !!user && (user.role === 'dealer' || user.role === 'subdealer');
+}
+function dealerBasePrice(retail) {
+  if (retail == null) return null;
+  const n = Number(retail);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n * (100 - DEALER_DISCOUNT_PCT) / 100);
+}
+function priceBaseForUser(retail, user) {
+  if (retail == null) return null;
+  if (isDealerActor(user)) return dealerBasePrice(retail);
+  return Math.round(Number(retail));
+}
 function priceForUser(retail, user) {
   if (retail == null) return null;
-  if (!user) return retail;
+  if (!user) return Math.round(Number(retail));
+  const base = priceBaseForUser(retail, user);
   const m = effectiveMarkupForUser(user);
-  return Math.round(retail * (1 + m / 100));
+  return Math.round(base * (1 + m / 100));
+}
+function ourPriceForUser(retail, user) {
+  if (retail == null) return null;
+  if (isDealerActor(user)) return dealerBasePrice(retail);
+  return priceForUser(retail, user);
 }
 
 /* ============ Рендер конфигуратора ============ */
@@ -2421,6 +2442,16 @@ function orderOwnerId(order) {
   }
   return null;
 }
+function orderAuthorRole(order) {
+  if (!order) return '';
+  if (order.userRole) return order.userRole;
+  const u = order.userId && db && Array.isArray(db.users) ? db.users.find(x => x.id === order.userId) : null;
+  return u ? (u.role || '') : '';
+}
+function isDealerOrder(order) {
+  const r = orderAuthorRole(order);
+  return r === 'dealer' || r === 'subdealer';
+}
 function orderVisibleToUser(order, user) {
   if (!user || !order) return false;
   if (isGlobalAdmin(user)) return true;
@@ -2469,7 +2500,11 @@ function assemblyItemHtml(entry) {
   const { order, item, idx } = entry;
   const st = item.assemblyStatus || 'pending';
   const label = st === 'done' ? 'Собрано' : (st === 'accepted' ? 'Принято в работу' : 'Ожидает принятия');
-  const c = order.client || {};
+  const dealerOrder = isDealerOrder(order);
+  const c = dealerOrder ? {} : (order.client || {});
+  const clientMeta = dealerOrder
+    ? ''
+    : ` · ${esc(c.name || 'Клиент не указан')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.address ? ' · ' + esc(c.address) : ''}`;
   const own = isAssembler(currentUser) && item.assemblerId === currentUser.id;
   const canAct = own || isGlobalAdmin(currentUser);
   const pay = Number(item.assemblyPrice) > 0 ? Number(item.assemblyPrice) : assemblyWageForItem(item);
@@ -2479,7 +2514,7 @@ function assemblyItemHtml(entry) {
     <div class="order-head">
       <div>
         <div class="order-title">Заказ № ${esc(order.num)} · Изделие ${idx + 1}</div>
-        <div class="meta">${esc(fmtDateTime(order.createdAt))} · ${esc(c.name || 'Клиент не указан')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div>
+        <div class="meta">${esc(fmtDateTime(order.createdAt))}${clientMeta}</div>
       </div>
       <span class="status-chip ${st === 'done' ? 'done' : 'work'}">${esc(label)}</span>
     </div>
@@ -2604,7 +2639,7 @@ function assemblyReportEntries() {
 }
 function buildOrdersReportHtml(list, from, to) {
   const rows = list.map((o, i) => {
-    const c = o.client || {};
+    const c = isDealerOrder(o) ? {} : (o.client || {});
     const items = (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} (${it.qty} шт)`).join('; ');
     const bu = Number(o.bonusUsed) || 0;
     return `<tr><td>${i + 1}</td><td>${esc(o.num)}</td><td>${esc(fmtDateTime(o.createdAt))}</td><td>${esc(o.userName || '')}</td><td>${esc(c.name || '')}${c.phone ? '<br>' + esc(c.phone) : ''}</td><td>${esc(items)}</td>${bu > 0 ? `<td class="r">−${fmtRub(bu)}</td>` : '<td class="r">—</td>'}<td class="r">${fmtRub(o.total)}</td><td>${o.maxSent ? 'Отправлено' : 'Не отправлено'}</td></tr>`;
@@ -2675,7 +2710,7 @@ function downloadOrdersCsv() {
   const head = ['Номер','Дата','Оформил','Телефон','Клиент','Телефон клиента','Адрес','Комментарий','Состав','Списаны бонусы, ₽','Сумма','Отправка'];
   const lines = [head.map(q).join(';')];
   list.forEach(o => {
-    const c = o.client || {};
+    const c = isDealerOrder(o) ? {} : (o.client || {});
     const bu = Math.round(Number(o.bonusUsed) || 0);
     lines.push([o.num, fmtDateTime(o.createdAt), o.userName || '', o.userPhone || '', c.name || '', c.phone || '', c.address || '', c.comment || '', (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} ${it.qty}шт`).join('; '), bu > 0 ? bu : '', Math.round(Number(o.total) || 0), o.maxSent ? 'Отправлено' : 'Не отправлено'].map(q).join(';'));
   });
@@ -2708,7 +2743,9 @@ function getCart() {
   return db.carts[currentUser.id];
 }
 function setCart(cart) { db.carts[currentUser.id] = cart; saveDb(); syncUserState(); }
+function emptyCartClient() { return { name: '', phone: '', address: '', comment: '' }; }
 function getCartClient() {
+  if (!currentUser || isDealerActor(currentUser)) return emptyCartClient();
   if (!db.cartClients[currentUser.id]) db.cartClients[currentUser.id] = { name: '', phone: '', address: '', comment: '' };
   const c = db.cartClients[currentUser.id];
   if (!c.name) c.name = '';
@@ -2718,6 +2755,16 @@ function getCartClient() {
   return c;
 }
 function cartTotal(cart) { return cart.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0); }
+function itemOurPrice(it) {
+  if (!it) return 0;
+  if (it.ourPrice != null && it.ourPrice !== '') return Number(it.ourPrice) || 0;
+  const retail = Number(it.retailPrice);
+  if (Number.isFinite(retail) && retail > 0 && isDealerActor(currentUser)) return dealerBasePrice(retail) || 0;
+  return Number(it.unitPrice) || 0;
+}
+function cartNetTotal(cart) {
+  return (cart || []).reduce((s, it) => s + itemOurPrice(it) * (Number(it.qty) || 1), 0);
+}
 function cartQty(cart) { return cart.reduce((s, it) => s + (Number(it.qty) || 1), 0); }
 function updateCartBadge() {
   if (!currentUser) return;
@@ -2930,6 +2977,7 @@ function makeCartItem() {
   if (basePrice == null) return null;
   const montage = montageAmountForCat(c.id);
   const price = basePrice + montage;
+  const ourPrice = ourPriceForUser(retail, currentUser);
   const profile = c.profileColors[Math.min(state.profileColorIdx || 0, c.profileColors.length - 1)];
   const parts = [v.name];
   if (hasMaterialChips()) {
@@ -2968,6 +3016,7 @@ function makeCartItem() {
     height: state.height,
     montage,
     retailPrice: retail,
+    ourPrice,
     unitPrice: price,
     qty: 1,
     createdAt: new Date().toISOString(),
@@ -3036,29 +3085,38 @@ function renderCart() {
     renderCart();
     updateCartBadge();
   }));
-  const cl = getCartClient();
-  if (document.activeElement !== $('client-name')) $('client-name').value = cl.name;
-  if (document.activeElement !== $('client-phone')) $('client-phone').value = cl.phone;
-  if (document.activeElement !== $('client-address')) $('client-address').value = cl.address;
-  if (document.activeElement !== $('client-comment')) $('client-comment').value = cl.comment;
+  const dealerActor = isDealerActor(currentUser);
+  const clientCard = $('cart-client-card');
+  if (clientCard) clientCard.hidden = dealerActor;
+  if (dealerActor) {
+    const storedCl = db.cartClients[currentUser.id];
+    if (storedCl && Object.keys(storedCl).some(k => storedCl[k])) { db.cartClients[currentUser.id] = {}; saveDb(); }
+  } else {
+    const cl = getCartClient();
+    if ($('client-name') && document.activeElement !== $('client-name')) $('client-name').value = cl.name;
+    if ($('client-phone') && document.activeElement !== $('client-phone')) $('client-phone').value = cl.phone;
+    if ($('client-address') && document.activeElement !== $('client-address')) $('client-address').value = cl.address;
+    if ($('client-comment') && document.activeElement !== $('client-comment')) $('client-comment').value = cl.comment;
+  }
   const balance = bonusBalanceForUser(currentUser);
   const bonusAllowed = isDealer(currentUser) && balance > 0 && cart.length > 0;
+  const netTotal = Math.round(cartNetTotal(cart));
   const bonusCard = $('bonus-use-card');
   const bonusInput = $('bonus-use-input');
   const bonusHint = $('bonus-use-hint');
   if (bonusCard) bonusCard.hidden = !bonusAllowed;
   if (bonusInput) {
-    bonusInput.max = String(Math.max(0, Math.min(balance, Math.round(cartTotal(cart)))));
+    bonusInput.max = String(Math.max(0, Math.min(balance, netTotal)));
     if (!bonusAllowed) bonusInput.value = '';
     else if (Number(bonusInput.value) > balance) bonusInput.value = String(balance);
   }
   if (bonusHint) bonusHint.textContent = bonusAllowed ? `Доступно бонусов: ${fmtMoney(balance)}. Списание уменьшает сумму заказа.` : '';
-  const bonusNow = Math.max(0, Math.min(balance, Math.round(cartTotal(cart)), Number(bonusInput && bonusInput.value) || 0));
-  const toPay = Math.max(0, Math.round(cartTotal(cart)) - bonusNow);
+  const bonusNow = Math.max(0, Math.min(balance, netTotal, Number(bonusInput && bonusInput.value) || 0));
+  const toPay = Math.max(0, netTotal - bonusNow);
   const kpBtn = $('make-kp-btn');
   if (kpBtn) kpBtn.hidden = !kpAllowed;
   const cartHint = $('cart-hint');
-  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.' + (bonusNow > 0 ? ` Списано бонусов: ${fmtMoney(bonusNow)}. К оплате: ${fmtMoney(toPay)}.` : '');
+  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (dealerActor ? `Наша цена со скидкой ${DEALER_DISCOUNT_PCT}%: ${fmtMoney(netTotal)}. ` : '') + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.' + (bonusNow > 0 ? ` Списано бонусов: ${fmtMoney(bonusNow)}. К оплате нам: ${fmtMoney(toPay)}.` : '');
   ['make-kp-btn', 'make-contract-btn', 'send-order-btn', 'clear-cart-btn'].forEach(id => { $(id).disabled = empty; });
 }
 
@@ -3069,13 +3127,15 @@ function buildOrderMessage(order) {
   lines.push(`Заказ № ${order.num} от ${fmtDateTime(order.createdAt)}`);
   const author = [order.userName, order.userPhone, order.userOrg].filter(Boolean).join(', ');
   lines.push(`Оформил: ${author || '—'}`);
-  const c = order.client || {};
-  const clientParts = [];
-  if (c.name) clientParts.push(c.name);
-  if (c.phone) clientParts.push('тел. ' + c.phone);
-  if (c.address) clientParts.push('адрес: ' + c.address);
-  if (c.comment) clientParts.push('комментарий: ' + c.comment);
-  lines.push('Клиент: ' + (clientParts.length ? clientParts.join(', ') : '—'));
+  if (!isDealerOrder(order)) {
+    const c = order.client || {};
+    const clientParts = [];
+    if (c.name) clientParts.push(c.name);
+    if (c.phone) clientParts.push('тел. ' + c.phone);
+    if (c.address) clientParts.push('адрес: ' + c.address);
+    if (c.comment) clientParts.push('комментарий: ' + c.comment);
+    lines.push('Клиент: ' + (clientParts.length ? clientParts.join(', ') : '—'));
+  }
   lines.push('');
   lines.push('Состав заказа:');
   order.items.forEach((it, i) => {
@@ -3121,7 +3181,8 @@ async function submitOrder() {
   if (!cart.length) return;
   orderBusy = true;
   $('send-order-btn').disabled = true;
-  const cl = getCartClient();
+  const dealerActor = isDealerActor(currentUser);
+  const cl = dealerActor ? emptyCartClient() : getCartClient();
   const now = new Date();
   const nextOrderNum = Math.max(0, ...db.orders.map(o => Number(o.num) || 0)) + 1;
   const dealerId = isSubdealer(currentUser) ? (currentUser.ownerId || orderBranchOwnerId(currentUser)) : null;
@@ -3129,10 +3190,17 @@ async function submitOrder() {
     const base = { ...x };
     const cfg = assemblyCutConfigForItem(base);
     const wage = Number(x.assemblyPrice) > 0 ? Number(x.assemblyPrice) : assemblyWageForItem(cfg ? { ...base, cutConfig: cfg } : base);
+    if (dealerActor) {
+      const retail = base.retailPrice != null ? Number(base.retailPrice) : null;
+      const ourPrice = base.ourPrice != null ? Number(base.ourPrice) : (retail != null ? dealerBasePrice(retail) : Number(base.unitPrice) || 0);
+      return { ...base, unitPrice: ourPrice, ourPrice, montage: 0, assemblyPrice: wage, dealerId };
+    }
     return { ...base, assemblyPrice: wage, dealerId };
   });
-  const baseClient = { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' };
-  const subtotal = cartTotal(orderItems);
+  const baseClient = dealerActor ? {} : { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' };
+  const subtotal = dealerActor
+    ? orderItems.reduce((s, it) => s + (Number(it.unitPrice) || 0) * (Number(it.qty) || 1), 0)
+    : cartTotal(orderItems);
   const bonusRequested = Math.max(0, Number($('bonus-use-input') && $('bonus-use-input').value) || 0);
   const bonusBalance = bonusBalanceForUser(currentUser);
   const bonusUsed = isDealer(currentUser) ? Math.max(0, Math.min(bonusBalance, Math.round(subtotal), Math.round(bonusRequested))) : 0;
@@ -3206,7 +3274,7 @@ async function submitOrder() {
     }
     db.orders.push(order);
     db.carts[currentUser.id] = [];
-    db.cartClients[currentUser.id] = { name: '', phone: '', address: '', comment: '' };
+    db.cartClients[currentUser.id] = dealerActor ? {} : { name: '', phone: '', address: '', comment: '' };
     clearCurrentDraft();
     saveDb();
     syncUserState();
@@ -3264,12 +3332,15 @@ function orderCardHtml(o, isOwner) {
     if (o.userOrg) metaParts.push(o.userOrg);
     if (o.userRole) metaParts.push(ROLE_LABELS[o.userRole] || '');
   }
+  const dealerOrder = isDealerOrder(o);
   const c = o.client || {};
   const clientParts = [];
-  if (c.name) clientParts.push('Клиент: ' + esc(c.name));
-  if (c.phone) clientParts.push(esc(c.phone));
-  if (c.address) clientParts.push(esc(c.address));
-  if (c.comment) clientParts.push('(' + esc(c.comment) + ')');
+  if (!dealerOrder) {
+    if (c.name) clientParts.push('Клиент: ' + esc(c.name));
+    if (c.phone) clientParts.push(esc(c.phone));
+    if (c.address) clientParts.push(esc(c.address));
+    if (c.comment) clientParts.push('(' + esc(c.comment) + ')');
+  }
   const itemsHtml = (o.items || []).map(it => `<li><b>${esc(it.catName)}</b>: ${esc(it.details || '')}; ${esc(it.width)}×${esc(it.height)} мм; ${esc(it.qty)} шт × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.unitPrice * it.qty)}</li>`).join('');
   const bonusUsedVal = Number(o.bonusUsed) || 0;
   const bonusLine = bonusUsedVal > 0 ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)}${isOwner ? ' · сумма изделий: ' + fmtMoney((Number(o.subtotal) || (Number(o.total) || 0) + bonusUsedVal)) : ''}</div>` : '';
@@ -3281,7 +3352,7 @@ function orderCardHtml(o, isOwner) {
       </div>
       ${canDeleteOrder(o, currentUser) ? `<button class="delete-btn" data-act="del" data-id="${esc(o.id)}">Удалить</button>` : ''}
     </div>
-    <div class="order-client">${clientParts.length ? clientParts.join(' · ') : '<span class="muted">Клиент не указан</span>'}</div>
+    ${dealerOrder ? '' : `<div class="order-client">${clientParts.length ? clientParts.join(' · ') : '<span class="muted">Клиент не указан</span>'}</div>`}
     <ul class="order-items">${itemsHtml}</ul>
     ${bonusLine}
     <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
@@ -3378,7 +3449,7 @@ function showsExecutorLine(docUser) {
   return !!docUser && docUser.role !== 'superowner' && docUser.role !== 'owner';
 }
 function buildKpHtml(src, docUser = currentUser, visuals = []) {
-  const isDealerDoc = !!(docUser && docUser.role === 'dealer');
+  const isDealerDoc = !!(docUser && (docUser.role === 'dealer' || docUser.role === 'subdealer'));
   const c = (src && src.requisites) || requisitesForUser(docUser);
   const org = (src && src.orgHeader) || documentOrgInfo(docUser);
   const items = src.items || [];
@@ -3481,7 +3552,7 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     ? (hasOtherItems ? '1–2 рабочих дня для обычной сетки и 3–5 рабочих дней для остальных изделий' : '1–2 рабочих дня')
     : '3–5 рабочих дней';
   const client = src.client || {};
-  const isDealerDoc = !!(docUser && docUser.role === 'dealer');
+  const isDealerDoc = !!(docUser && (docUser.role === 'dealer' || docUser.role === 'subdealer'));
   const c = (src && src.requisites) || requisitesForUser(docUser);
   const org = (src && src.orgHeader) || documentOrgInfo(docUser);
   const dateStr = fmtDate(src.date);
@@ -3687,6 +3758,7 @@ async function openDocForSource(kind, src) {
       }
       csrc.number = Number(order.num) || csrc.number || null;
       csrc.orderId = order.id;
+      if (isDealerOrder(order)) csrc.client = {};
     } else if (!src.orderId) {
       csrc = buildContractSnapshot({ ...src, number: null, orderId: null }, docUser);
     } else {
@@ -3714,7 +3786,12 @@ async function openDocForSource(kind, src) {
       toast('Формирую КП…');
       visuals = await buildKpVisuals(src.items || []);
     } catch (e) { console.warn('KP visuals:', e); }
-    openDocModal(buildKpHtml(src, docUser, visuals), 'КП-' + fileStamp(src.date), docShareText('kp', src), { kind: 'kp', number: null, consumed: false });
+    let kpSrc = src;
+    if (src.orderId) {
+      const ord = db.orders.find(o => o.id === src.orderId);
+      if (ord && isDealerOrder(ord)) kpSrc = { ...src, client: {} };
+    }
+    openDocModal(buildKpHtml(kpSrc, docUser, visuals), 'КП-' + fileStamp(kpSrc.date), docShareText('kp', kpSrc), { kind: 'kp', number: null, consumed: false });
   }
 }
 async function showCartDoc(kind) {
@@ -4243,7 +4320,7 @@ function renderSubdealerRequests() {
     myCard.hidden = !isDealer(currentUser);
     myEl.innerHTML = subs.length ? subs.map(u => `<div class="user-card">
       <div>
-        <div class="user-name">${esc(u.name || u.email || 'Субдилер')}</div>
+        <div class="user-name">${esc(u.name || u.email || 'Дилер')}</div>
         <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${esc([u.email, u.phone].filter(Boolean).join(' · '))}</div>
       </div>
       <div class="user-actions" style="display:flex; align-items:center; gap:6px;">
@@ -4311,7 +4388,7 @@ async function approveSubdealerRequest(id) {
   if (!canManageSubdealerRequests(currentUser)) return;
   const req = (db.subdealerRequests || []).find(r => r.id === id);
   if (!req) return;
-  const pass = prompt('Пароль для субдилера «' + (req.name || req.email) + '» (не менее 6 символов):', '');
+  const pass = prompt('Пароль для дилера «' + (req.name || req.email) + '» (не менее 6 символов):', '');
   if (pass == null) return;
   if (String(pass).length < 6) { alert('Пароль должен быть не менее 6 символов.'); return; }
   try {
@@ -4322,17 +4399,17 @@ async function approveSubdealerRequest(id) {
     saveDb();
     renderSubdealerRequests();
     renderUsers();
-    toast('Субдилер подключён');
+    toast('Дилер подключён');
   } catch (e) {
     console.warn('approve_subdealer_request:', e);
-    toast('Не удалось подключить субдилера: ' + (e.message || e));
+    toast('Не удалось подключить дилера: ' + (e.message || e));
   }
 }
 async function rejectSubdealerRequest(id) {
   if (!canManageSubdealerRequests(currentUser)) return;
   const req = (db.subdealerRequests || []).find(r => r.id === id);
   if (!req) return;
-  if (!confirm('Отклонить заявку на подключение субдилера «' + (req.name || req.email) + '»?')) return;
+  if (!confirm('Отклонить заявку на подключение дилера «' + (req.name || req.email) + '»?')) return;
   try {
     await sbRpc('reject_subdealer_request', { p_request_id: id });
     req.status = 'rejected';
@@ -4348,7 +4425,7 @@ function fillUserRoleOptions() {
   const sel = $('new-user-role');
   if (!sel) return;
   const global = isGlobalAdmin(currentUser);
-  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'subdealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
+  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
   const prev = sel.value;
   const roles = allowed.filter(r => (PARTNER_ROLE_ENABLED || r !== 'owner') && !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
   sel.innerHTML = roles.map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
@@ -4372,7 +4449,7 @@ async function createUserFromForm() {
   if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
   if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
   if (pass.length < 6) return showAuthError('new-user-error', 'Пароль — не менее 6 символов.');
-  const allowed = (isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'subdealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler']).filter(r => PARTNER_ROLE_ENABLED || r !== 'owner');
+  const allowed = (isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler']).filter(r => PARTNER_ROLE_ENABLED || r !== 'owner');
   if (!allowed.includes(role)) return showAuthError('new-user-error', 'Выберите роль.');
   if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
   let created;
@@ -4428,7 +4505,7 @@ async function editUserByAdmin(userId) {
 /* ============ Профиль и настройки ============ */
 function applyHeaderBrand() {
   if (!currentUser) return;
-  const isDealer = currentUser.role === 'dealer';
+  const isDealer = isDealerActor(currentUser);
   const logo = $('header-logo');
   const title = $('app-title');
   if (logo) logo.hidden = isDealer;
@@ -4464,6 +4541,10 @@ function renderProfile() {
   const canEditCompany = isGlobal;
   $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer' || u.role === 'measurer_installer' || u.role === 'subdealer';
   $('profile-markup').value = Number(u.markup) || 0;
+  const markupHint = $('markup-hint');
+  if (markupHint) markupHint.textContent = isDealer
+    ? 'База для дилера — наши цены со скидкой 30%. Наценка прибавляется к цене дилера и показывается в расчёте, КП и договоре.'
+    : 'База для всех — чистая розница. Наценка прибавляется к рознице.';
   $('owner-company-card').hidden = !canEditCompany;
   $('partner-company-card').hidden = !isPartner;
   $('dealer-company-card').hidden = !isDealer;
@@ -4481,7 +4562,7 @@ function renderProfile() {
         const lines = credited.map(o => {
           const sub = (db.users || []).find(x => x.id === o.userId);
           const subName = sub ? (sub.name || sub.email) : (o.userName || '');
-          return `${esc(subName || 'Субдилер')} — ${fmtMoney(Number(o.bonusAmount) || 0)} (заказ № ${esc(o.num)})`;
+          return `${esc(subName || 'Дилер')} — ${fmtMoney(Number(o.bonusAmount) || 0)} (заказ № ${esc(o.num)})`;
         });
         const pending = pendingBonusForDealer(u.id);
         let html = lines.length ? '<div>Начислено:<br>' + lines.join('<br>') + '</div>' : '<div>Начислений пока нет.</div>';
@@ -4869,7 +4950,7 @@ function bindApp() {
   const clientMap = { 'client-name': 'name', 'client-phone': 'phone', 'client-address': 'address', 'client-comment': 'comment' };
   Object.keys(clientMap).forEach(id => {
     $(id).addEventListener('input', () => {
-      if (!currentUser) return;
+      if (!currentUser || isDealerActor(currentUser)) return;
       const cl = getCartClient();
       cl[clientMap[id]] = $(id).value;
       db.cartClients[currentUser.id] = cl;
