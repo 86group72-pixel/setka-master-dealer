@@ -519,7 +519,7 @@
         <select id="new-user-role">
           <option value="superadmin">Суперадмин</option>
           <option value="superowner">Владелец</option>
-          <option value="owner" selected>Партнёр</option>
+          <option value="owner" hidden>Партнёр</option>
           <option value="dealer">Дилер</option>
           <option value="measurer">Замерщик</option>
           <option value="installer">Монтажник</option>
@@ -816,6 +816,8 @@ let notifReconnectTimer = null;
 let notifHeartbeatTimer = null;
 let notifRef = 0;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
+// Роль «Партнёр» временно отключена. Для включения установите true.
+const PARTNER_ROLE_ENABLED = false;
 const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
 const SHOW_ORDER_STATUSES = true;
 const PUSH_VAPID_PUBLIC_KEY = 'BKA-BVDvMTunsbSl0WH7MCjBKUgDJFSKIoZPsvgFCMSrKa1DYQnWmIiBGGrDK3CW_w4757BgKahCaTpyepOYS4E';
@@ -939,9 +941,13 @@ function hasMaterialChips() { return state.cat === 'mosquito' || state.cat === '
 function hasVariantChoice() { return currentCat().variants.length > 1; }
 function isMansardMeshVariant() { return state.cat === 'mansard' && state.variantIdx === 1; }
 function isGlobalAdmin(user) { return !!user && (user.role === 'superadmin' || user.role === 'superowner'); }
-function isAdmin(user) { return !!user && (isGlobalAdmin(user) || user.role === 'owner'); }
+function isAdmin(user) { return !!user && (isGlobalAdmin(user) || (PARTNER_ROLE_ENABLED && user.role === 'owner')); }
 function isAssembler(user) { return !!user && user.role === 'assembler'; }
-function canMakeKp(user) { return !!user && ['superadmin', 'superowner', 'owner', 'dealer'].includes(user.role); }
+function canMakeKp(user) {
+  if (!user) return false;
+  if (user.role === 'owner') return PARTNER_ROLE_ENABLED;
+  return ['superadmin', 'superowner', 'dealer'].includes(user.role);
+}
 function isRegularMeshItem(item) {
   if (!item) return false;
   const cat = String(item.catId || '').toLowerCase();
@@ -1268,12 +1274,13 @@ async function cloudRestoreSession() {
     const profile = db.users.find(u => u.id === authUser.id);
     if (!profile) throw new Error('Профиль не найден');
     if (profile.blocked) { await sbSignOut(); return { blocked: true }; }
+    if (profile.role === 'owner' && !PARTNER_ROLE_ENABLED) { await sbSignOut(); return { disabledRole: true }; }
     return profile;
   } catch (e) {
     console.warn('restore session:', e);
     const cachedUid = sbSession && sbSession.user && sbSession.user.id;
     const cachedUser = cachedUid && db && Array.isArray(db.users) ? db.users.find(u => u.id === cachedUid) : null;
-    if (cachedUser && !cachedUser.blocked && /failed to fetch|networkerror|load failed/i.test(String(e && e.message || e))) {
+    if (cachedUser && !cachedUser.blocked && (PARTNER_ROLE_ENABLED || cachedUser.role !== 'owner') && /failed to fetch|networkerror|load failed/i.test(String(e && e.message || e))) {
       return cachedUser;
     }
     await sbSignOut();
@@ -1289,6 +1296,7 @@ async function cloudSignIn(email, password) {
   const profile = db.users.find(u => u.id === authUser.id);
   if (!profile) throw new Error('Профиль пользователя не найден в базе');
   if (profile.blocked) { await sbSignOut(); throw new Error('Аккаунт заблокирован. Обратитесь к администратору.'); }
+  if (profile.role === 'owner' && !PARTNER_ROLE_ENABLED) { await sbSignOut(); throw new Error('Роль «Партнёр» временно отключена. Обратитесь к администратору.'); }
   return profile;
 }
 
@@ -3938,7 +3946,7 @@ function renderUsers() {
   const el = $('users-list');
   if (!el) return;
   const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, measurer: 4, installer: 5, measurer_installer: 6, assembler: 7 };
-  const users = visibleUsersFor(currentUser).sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
+  const users = visibleUsersFor(currentUser).filter(u => PARTNER_ROLE_ENABLED || u.role !== 'owner').sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
   el.innerHTML = users.map(u => {
     const branch = (u.role === 'owner' || isGlobalAdmin(u)) ? '' : findOwnerName(u);
     const meta = [u.email, u.phone, u.org, branch ? 'ветка: ' + branch : ''].filter(Boolean).map(esc).join(' · ');
@@ -4018,7 +4026,7 @@ function fillUserRoleOptions() {
   const global = isGlobalAdmin(currentUser);
   const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
   const prev = sel.value;
-  const roles = allowed.filter(r => !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
+  const roles = allowed.filter(r => (PARTNER_ROLE_ENABLED || r !== 'owner') && !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
   sel.innerHTML = roles.map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
   if (roles.includes(prev)) sel.value = prev;
   const orgField = $('new-user-org') && $('new-user-org').closest('.field');
@@ -4040,7 +4048,7 @@ async function createUserFromForm() {
   if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
   if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
   if (pass.length < 6) return showAuthError('new-user-error', 'Пароль — не менее 6 символов.');
-  const allowed = isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
+  const allowed = (isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler']).filter(r => PARTNER_ROLE_ENABLED || r !== 'owner');
   if (!allowed.includes(role)) return showAuthError('new-user-error', 'Выберите роль.');
   if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
   let created;
@@ -4102,7 +4110,7 @@ function renderProfile() {
   if (!currentUser) return;
   const u = currentUser;
   const isGlobal = isGlobalAdmin(u);
-  const isPartner = u.role === 'owner';
+  const isPartner = PARTNER_ROLE_ENABLED && u.role === 'owner';
   const isDealer = u.role === 'dealer';
   const isAsm = isAssembler(u);
   const branchReq = requisitesForUser(u);
@@ -4191,7 +4199,7 @@ async function saveProfile() {
 async function saveContactCard(kind) {
   if (!currentUser) return;
   const isPartner = kind === 'partner';
-  if (isPartner && currentUser.role !== 'owner') return;
+  if (isPartner && (currentUser.role !== 'owner' || !PARTNER_ROLE_ENABLED)) return;
   if (!isPartner && currentUser.role !== 'dealer') return;
   const address = $(isPartner ? 'partner-address' : 'dealer-address').value.trim();
   try {
@@ -4377,6 +4385,12 @@ function switchTab(tabId) {
 
 /* ============ Вход в приложение ============ */
 function enterApp(user) {
+  if (user && user.role === 'owner' && !PARTNER_ROLE_ENABLED) {
+    sbSignOut();
+    showLoginScreen();
+    showAuthError('login-error', 'Роль «Партнёр» временно отключена. Обратитесь к администратору.');
+    return;
+  }
   currentUser = user; pendingUser = null;
   $('app-lock-card').hidden = true; $('lock').style.display = 'none';
   $('appbar').hidden = false; $('tabs').hidden = false; $('main').hidden = false;
@@ -4573,6 +4587,7 @@ window.addEventListener('DOMContentLoaded', () => {
   cloudRestoreSession().then(user => {
     if (!user) { showLoginScreen(); return; }
     if (user.blocked) { showLoginScreen(); showAuthError('login-error', 'Аккаунт заблокирован. Обратитесь к администратору.'); return; }
+    if (user.disabledRole) { showLoginScreen(); showAuthError('login-error', 'Роль «Партнёр» временно отключена. Обратитесь к администратору.'); return; }
     if (hasAppPin(user)) showAppLock(user);
     else enterApp(user);
   }).catch(e => { console.warn('init:', e); showLoginScreen(); });
