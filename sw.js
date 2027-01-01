@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sm-dealer-v44';
+const CACHE_VERSION = 'sm-dealer-v45';
 const ASSETS = [
   'index.html',
   'manifest.webmanifest',
