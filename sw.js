@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sm-dealer-v52';
+const CACHE_VERSION = 'sm-dealer-v53';
 const CORE_ASSETS = [
   './',
   'index.html',
@@ -24,10 +24,15 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(Promise.all([
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)))),
-    self.clients.claim()
-  ]));
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)));
+    await self.clients.claim();
+    const all = await self.clients.matchAll({ type: 'window' });
+    for (const client of all) {
+      try { await client.navigate(client.url); } catch (e) { /* ignore */ }
+    }
+  })());
 });
 
 self.addEventListener('message', event => {
