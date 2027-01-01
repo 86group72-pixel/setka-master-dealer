@@ -499,7 +499,7 @@
     <div class="card" id="cart-client-card">
       <h2>Клиент</h2>
       <div class="field"><label for="client-name">ФИО</label><input type="text" id="client-name" autocomplete="off"></div>
-      <div class="field"><label for="client-phone">Телефон</label><input type="tel" id="client-phone" autocomplete="off"></div>
+      <div class="field"><label for="client-phone">Телефон</label><input type="tel" id="client-phone" autocomplete="off" inputmode="tel" placeholder="+7 (___) ___-__-__"></div>
       <div class="field"><label for="client-address">Адрес / объект</label><input type="text" id="client-address" autocomplete="off"></div>
       <div class="field" style="margin-bottom:0;"><label for="client-comment">Комментарий</label><input type="text" id="client-comment" autocomplete="off"></div>
     </div>
@@ -3272,7 +3272,7 @@ function renderCart() {
   } else {
     const cl = getCartClient();
     if ($('client-name') && document.activeElement !== $('client-name')) $('client-name').value = cl.name;
-    if ($('client-phone') && document.activeElement !== $('client-phone')) $('client-phone').value = cl.phone;
+    if ($('client-phone') && document.activeElement !== $('client-phone')) $('client-phone').value = cl.phone ? formatPhoneRu(cl.phone) : '';
     if ($('client-address') && document.activeElement !== $('client-address')) $('client-address').value = cl.address;
     if ($('client-comment') && document.activeElement !== $('client-comment')) $('client-comment').value = cl.comment;
   }
@@ -3373,11 +3373,25 @@ async function submitOrder() {
   if (!currentUser || orderBusy) return;
   const cart = getCart();
   if (!cart.length) return;
-  orderBusy = true;
-  $('send-order-btn').disabled = true;
   const dealerActor = isDealerActor(currentUser);
   const subdealerActor = isSubdealer(currentUser);
   const cl = dealerActor ? emptyCartClient() : getCartClient();
+  if (!dealerActor) {
+    const phone = formatPhoneRu(cl.phone || '');
+    if (!isValidPhoneRu(phone)) {
+      toast('Укажите телефон клиента в формате +7 (___) ___-__-__');
+      switchTab('cart');
+      const el = $('client-phone');
+      if (el) { el.value = phone; el.focus(); }
+      return;
+    }
+    cl.phone = phone;
+    db.cartClients[currentUser.id] = cl;
+    saveDb();
+    syncUserState();
+  }
+  orderBusy = true;
+  $('send-order-btn').disabled = true;
   const now = new Date();
   const nextOrderNum = Math.max(0, ...db.orders.map(o => Number(o.num) || 0)) + 1;
   const dealerId = subdealerActor ? (currentUser.ownerId || orderBranchOwnerId(currentUser)) : null;
@@ -5821,7 +5835,7 @@ function bindApp() {
       if (el.value !== lower) el.value = lower;
     });
   });
-  ['new-user-phone', 'profile-phone', 'company-phone', 'partner-phone'].forEach(bindPhoneMask);
+  ['new-user-phone', 'profile-phone', 'company-phone', 'partner-phone', 'client-phone'].forEach(bindPhoneMask);
 
   $('app-lock-submit-btn').addEventListener('click', unlockWithPin);
   $('app-lock-pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlockWithPin(); });
@@ -5896,7 +5910,8 @@ function bindApp() {
     $(id).addEventListener('input', () => {
       if (!currentUser || isDealerActor(currentUser)) return;
       const cl = getCartClient();
-      cl[clientMap[id]] = $(id).value;
+      const val = $(id).value;
+      cl[clientMap[id]] = id === 'client-phone' ? formatPhoneRu(val) : val;
       db.cartClients[currentUser.id] = cl;
       saveDb();
       syncUserState();
