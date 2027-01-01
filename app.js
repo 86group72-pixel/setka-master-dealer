@@ -112,7 +112,6 @@ const DIRECTION_SETS = {
     { value: 'up', label: '↑ Вверх' },
   ],
   center: [{ value: 'center', label: '↔ От центра' }],
-  curtainUp: [{ value: 'up', label: '↕ Вверх и вниз' }],
   mansard: [
     { value: 'mansarda', label: '↥ Снизу-вверх' },
     { value: 'up', label: '↓ Сверху вниз' },
@@ -125,8 +124,10 @@ function getDirectionsForCurrent() {
   if (c.id === 'mesh' || c.id === 'partition') {
     return state.variantIdx === 1 ? DIRECTION_SETS.center : DIRECTION_SETS.single4;
   }
-  if (c.id === 'curtain') return DIRECTION_SETS.curtainUp;
-  if (c.id === 'mansard') return DIRECTION_SETS.mansard;
+  if (c.id === 'curtain') return [];
+  if (c.id === 'mansard') {
+    return /2\s*в\s*1|2в1/i.test(currentVariant().name) ? DIRECTION_SETS.center : DIRECTION_SETS.mansard;
+  }
   return [];
 }
 function currentDirectionLabel() {
@@ -2775,33 +2776,11 @@ function buildOrderMessage(order) {
   lines.push(`Заказ № ${order.num} от ${fmtDateTime(order.createdAt)}`);
   const author = [order.userName, order.userPhone, order.userOrg].filter(Boolean).join(', ');
   lines.push(`Оформил: ${author || '—'}`);
-  if (!isDealerOrder(order)) {
-    const c = order.client || {};
-    const clientParts = [];
-    if (c.name) clientParts.push(c.name);
-    if (c.phone) clientParts.push('тел. ' + c.phone);
-    if (c.address) clientParts.push('адрес: ' + c.address);
-    if (c.comment) clientParts.push('комментарий: ' + c.comment);
-    lines.push('Клиент: ' + (clientParts.length ? clientParts.join(', ') : '—'));
-  }
   lines.push('');
   lines.push('Состав заказа:');
   order.items.forEach((it, i) => {
-    lines.push(`${i + 1}. ${it.catName} — ${it.details || ''}; ${it.width}×${it.height} мм; ${it.qty} шт × ${fmtRub(it.unitPrice)} ₽ = ${fmtRub(it.unitPrice * it.qty)} ₽`);
+    lines.push(`${i + 1}. ${it.catName} — ${it.details || ''}; ${it.width}×${it.height} мм; ${it.qty} шт`);
   });
-  lines.push('');
-  const subtotal = Number(order.subtotal) || cartTotal(order.items || []);
-  if (isDealerOrder(order)) {
-    lines.push(`Сумма изделий (дилерская): ${fmtRub(subtotal)} ₽`);
-    if (Number(order.bonusUsed) > 0) lines.push(`Списаны бонусы: ${fmtRub(order.bonusUsed)} ₽`);
-    lines.push(`Итого к оплате: ${fmtRub(order.total)} ₽`);
-  } else {
-    if (Number(order.bonusUsed) > 0) {
-      lines.push(`Сумма изделий: ${fmtRub(subtotal)} ₽`);
-      lines.push(`Списаны бонусы: ${fmtRub(order.bonusUsed)} ₽`);
-    }
-    lines.push(`Итого: ${fmtRub(order.total)} ₽`);
-  }
   return lines.join('\n').slice(0, 3900);
 }
 async function sendOrderToMax(order) {
