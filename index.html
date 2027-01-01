@@ -138,6 +138,10 @@
   .user-card { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
   .user-card .user-name { font-weight: 800; font-size: 15px; }
   .user-card .user-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; margin-top: 6px; }
+  .branch-group { display: flex; flex-direction: column; gap: 8px; }
+  .branch-children { margin-left: 18px; padding-left: 12px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .branch-children .user-card { background: #f7f9fc; }
+  .branch-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 2px 0 -2px 4px; }
 
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1a2433; color: #fff; padding: 12px 16px; border-radius: 12px; z-index: 200; max-width: 90%; font-size: 14px; font-weight: 700; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 
@@ -4198,6 +4202,37 @@ async function shareDoc() {
 }
 
 /* ============ Пользователи (только владелец/суперадмин) ============ */
+function userCardHtml(u, nested = false) {
+  const branch = (nested || u.role === 'owner' || isGlobalAdmin(u)) ? '' : findOwnerName(u);
+  const meta = [u.email, u.phone, u.org, branch ? 'ветка: ' + branch : ''].filter(Boolean).map(esc).join(' · ');
+  const canDelete = u.id !== currentUser.id && (isGlobalAdmin(currentUser) || (currentUser.role === 'owner' && u.ownerId === currentUser.id && !isAdmin(u)));
+  const canBlock = isGlobalAdmin(currentUser) && u.id !== currentUser.id;
+  return `<div class="user-card"${u.blocked ? ' style="opacity:.65;"' : ''}>
+    <div>
+      <div class="user-name">${esc(u.name || u.email)} ${u.blocked ? '<span class="badge" style="background:#b3261e;">Заблокирован</span>' : ''}</div>
+      <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${meta}</div>
+    </div>
+    <div class="user-actions">
+      <span class="badge">${esc(ROLE_LABELS[u.role] || u.role)}</span>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="edit" data-id="${esc(u.id)}">Изменить</button>` : ''}
+        ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="reset" data-id="${esc(u.id)}">Пароль</button>` : ''}
+        ${canBlock ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="block" data-id="${esc(u.id)}">${u.blocked ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
+        ${canDelete ? `<button class="delete-btn" data-act="del" data-id="${esc(u.id)}">Удалить</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+function subdealerParentDealer(sub, pool) {
+  if (!sub || sub.role !== 'subdealer') return null;
+  const list = Array.isArray(pool) ? pool : (db.users || []);
+  const ids = [sub.ownerId, sub.parentId].filter(Boolean);
+  for (const id of ids) {
+    const d = list.find(x => x.id === id && x.role === 'dealer');
+    if (d) return d;
+  }
+  return null;
+}
 function renderUsers() {
   if (!isAdmin(currentUser)) return;
   fillUserRoleOptions();
@@ -4205,28 +4240,28 @@ function renderUsers() {
   if (!el) return;
   const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, subdealer: 4, measurer: 5, installer: 6, measurer_installer: 7, assembler: 8 };
   const users = visibleUsersFor(currentUser).filter(u => PARTNER_ROLE_ENABLED || u.role !== 'owner').sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
-  // Субдилер виден владельцу/суперадмину как обычный пользователь своей ветки.
-  el.innerHTML = users.map(u => {
-    const branch = (u.role === 'owner' || isGlobalAdmin(u)) ? '' : findOwnerName(u);
-    const meta = [u.email, u.phone, u.org, branch ? 'ветка: ' + branch : ''].filter(Boolean).map(esc).join(' · ');
-    const canDelete = u.id !== currentUser.id && (isGlobalAdmin(currentUser) || (currentUser.role === 'owner' && u.ownerId === currentUser.id && !isAdmin(u)));
-    const canBlock = isGlobalAdmin(currentUser) && u.id !== currentUser.id;
-    return `<div class="user-card"${u.blocked ? ' style="opacity:.65;"' : ''}>
-      <div>
-        <div class="user-name">${esc(u.name || u.email)} ${u.blocked ? '<span class="badge" style="background:#b3261e;">Заблокирован</span>' : ''}</div>
-        <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${meta}</div>
-      </div>
-      <div class="user-actions">
-        <span class="badge">${esc(ROLE_LABELS[u.role] || u.role)}</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="edit" data-id="${esc(u.id)}">Изменить</button>` : ''}
-          ${isGlobalAdmin(currentUser) ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="reset" data-id="${esc(u.id)}">Пароль</button>` : ''}
-          ${canBlock ? `<button class="btn small secondary" style="width:auto;padding:6px 10px;font-size:12px;" data-act="block" data-id="${esc(u.id)}">${u.blocked ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
-          ${canDelete ? `<button class="delete-btn" data-act="del" data-id="${esc(u.id)}">Удалить</button>` : ''}
-        </div>
-      </div>
-    </div>`;
-  }).join('');
+  const subdealersByDealer = new Map();
+  const nestedSubIds = new Set();
+  users.forEach(u => {
+    if (u.role !== 'subdealer') return;
+    const dealer = subdealerParentDealer(u, users);
+    if (!dealer) return;
+    nestedSubIds.add(u.id);
+    if (!subdealersByDealer.has(dealer.id)) subdealersByDealer.set(dealer.id, []);
+    subdealersByDealer.get(dealer.id).push(u);
+  });
+  // Ветка дилера: сам дилер и подключённые им субдилеры — одной иерархией.
+  const blocks = [];
+  users.forEach(u => {
+    if (nestedSubIds.has(u.id)) return;
+    if (u.role !== 'dealer') { blocks.push(userCardHtml(u)); return; }
+    const subs = subdealersByDealer.get(u.id) || [];
+    const childrenHtml = subs.length
+      ? `<div class="branch-children"><div class="branch-label">Субдилеры ветки</div>${subs.map(s => userCardHtml(s, true)).join('')}</div>`
+      : '';
+    blocks.push(`<div class="branch-group">${userCardHtml(u)}${childrenHtml}</div>`);
+  });
+  el.innerHTML = blocks.join('');
   document.querySelectorAll('#users-list [data-act="edit"]').forEach(btn => btn.addEventListener('click', () => editUserByAdmin(btn.dataset.id)));
   document.querySelectorAll('#users-list [data-act="reset"]').forEach(btn => btn.addEventListener('click', async () => {
     const u = db.users.find(x => x.id === btn.dataset.id);
