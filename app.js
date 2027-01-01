@@ -1227,6 +1227,108 @@ async function verifyBiometric(cred) {
 
 /* ============ Загрузка прайс-книги ============ */
 const priceBook = { cats: {}, failed: {} };
+const PRICEBOOK_CACHE = 'sm-pricebook-v1';
+const PRICEBOOK_CACHE_PREFIX = '/__pricebook__/';
+let priceBookVersion = null;
+let priceBookPreloadPromise = null;
+function priceBookCacheKey(name) { return location.origin + PRICEBOOK_CACHE_PREFIX + name; }
+async function priceBookCacheOpen() {
+  if (typeof caches === 'undefined') return null;
+  try { return await caches.open(PRICEBOOK_CACHE); } catch (e) { return null; }
+}
+async function priceBookCacheGetBytes(name) {
+  const cache = await priceBookCacheOpen();
+  if (!cache) return null;
+  try {
+    const resp = await cache.match(priceBookCacheKey(name));
+    if (!resp) return null;
+    return new Uint8Array(await resp.arrayBuffer());
+  } catch (e) { return null; }
+}
+async function priceBookCachePutBytes(name, bytes) {
+  const cache = await priceBookCacheOpen();
+  if (!cache) return false;
+  try {
+    await cache.put(priceBookCacheKey(name), new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+    return true;
+  } catch (e) { return false; }
+}
+async function priceBookCacheGetMeta() {
+  const bytes = await priceBookCacheGetBytes('meta.json');
+  if (!bytes) return null;
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { return null; }
+}
+function applyPriceBookMeta(cats) {
+  if (!cats || typeof cats !== 'object') return;
+  Object.keys(cats).forEach(key => {
+    const m = cats[key];
+    if (!m) return;
+    PRICEBOOK_FILES[key] = Object.assign({}, PRICEBOOK_FILES[key] || {}, {
+      w0: m.w0, h0: m.h0, step: m.step, nw: m.nw, nh: m.nh, variants: m.variants,
+    });
+  });
+}
+async function fetchPriceBookBinary(catKey, retried) {
+  if (!sbSession || !sbSession.access_token) return null;
+  const resp = await fetch(SUPABASE_URL + '/functions/v1/pricebook?cat=' + encodeURIComponent(catKey), {
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + sbSession.access_token },
+  });
+  if (resp.status === 401 && sbSession.refresh_token && !retried) {
+    if (await sbRefreshSession()) return fetchPriceBookBinary(catKey, true);
+    return null;
+  }
+  if (!resp.ok) return null;
+  return new Uint8Array(await resp.arrayBuffer());
+}
+async function fetchPriceBookList() {
+  if (!sbSession || !sbSession.access_token) return null;
+  try { return await sbRequest('/functions/v1/pricebook?list=1'); } catch (e) { return null; }
+}
+async function refreshPriceBookCache(force) {
+  const list = await fetchPriceBookList();
+  if (!list || !list.cats) return false;
+  const version = String(list.version || '');
+  applyPriceBookMeta(list.cats);
+  const keys = Object.keys(list.cats);
+  const cachedMeta = await priceBookCacheGetMeta();
+  let allCached = false;
+  if (cachedMeta && cachedMeta.version === version) {
+    allCached = true;
+    for (const key of keys) {
+      const cached = await priceBookCacheGetBytes('file:' + key);
+      if (!cached) { allCached = false; break; }
+    }
+  }
+  if (!force && allCached) {
+    priceBookVersion = version;
+    return true;
+  }
+  for (const key of keys) {
+    const bytes = await fetchPriceBookBinary(key, false);
+    if (!bytes) return false;
+    await priceBookCachePutBytes('file:' + key, bytes);
+  }
+  await priceBookCachePutBytes('meta.json', new TextEncoder().encode(JSON.stringify({ version, cats: list.cats, savedAt: new Date().toISOString() })));
+  const versionChanged = priceBookVersion !== version;
+  priceBookVersion = version;
+  if (versionChanged) {
+    priceBook.cats = {};
+    priceBook.failed = {};
+    const c = currentUser ? currentCat() : null;
+    if (c && c.priceMode === 'pricebook') {
+      loadPriceBookCategory(c.pb).then(ok => { if (ok && currentUser) renderPrice(); });
+    }
+  } else {
+    priceBook.failed = {};
+  }
+  return true;
+}
+function preloadPriceBook(force) {
+  if (!sbSession) return Promise.resolve(false);
+  if (priceBookPreloadPromise && !force) return priceBookPreloadPromise;
+  priceBookPreloadPromise = refreshPriceBookCache(!!force).catch(() => false).finally(() => { priceBookPreloadPromise = null; });
+  return priceBookPreloadPromise;
+}
 function decodePriceBookCategory(catKey, meta, buf) {
   let pos = 0;
   const readVarint = () => {
@@ -1267,13 +1369,27 @@ async function loadPriceBookCategory(catKey) {
   if (priceBook.cats[catKey]) return true;
   if (priceBook.failed[catKey]) return false;
   try {
-    const meta = PRICEBOOK_FILES[catKey];
-    const resp = await fetch(meta.url);
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const compressed = await resp.arrayBuffer();
+    let compressed = null;
+    if (sbSession && sbSession.access_token) {
+      try {
+        compressed = await fetchPriceBookBinary(catKey, false);
+        if (compressed) await priceBookCachePutBytes('file:' + catKey, compressed);
+      } catch (e) { compressed = null; }
+    }
+    if (!compressed) {
+      const cachedMeta = await priceBookCacheGetMeta();
+      if (cachedMeta && cachedMeta.cats) applyPriceBookMeta(cachedMeta.cats);
+      compressed = await priceBookCacheGetBytes('file:' + catKey);
+    }
+    if (!compressed) {
+      const meta = PRICEBOOK_FILES[catKey];
+      const resp = await fetch(meta.url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      compressed = new Uint8Array(await resp.arrayBuffer());
+    }
     const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
     const buf = new Uint8Array(await new Response(stream).arrayBuffer());
-    priceBook.cats[catKey] = decodePriceBookCategory(catKey, meta, buf);
+    priceBook.cats[catKey] = decodePriceBookCategory(catKey, PRICEBOOK_FILES[catKey], buf);
     return true;
   } catch (e) {
     console.warn('Прайс-книга недоступна:', catKey, e);
@@ -2515,6 +2631,7 @@ function makeCartItem() {
   if ((state.cat === 'mesh' || state.cat === 'partition') && state.lowerThreshold) parts.push('низкий порог');
   const handleValue = hasHandleChoice() ? state.handle : '';
   const sashValue = hasHandleChoice() ? state.sash : '';
+  const fabricForItem = (hasMaterialChips() && c.fabrics && c.fabrics[state.fabricIdx]) ? c.fabrics[state.fabricIdx] : null;
   const item = {
     id: 'it-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
     catId: c.id,
@@ -2522,8 +2639,11 @@ function makeCartItem() {
     catName: c.name,
     variantName: v.name,
     details: parts.join(' · '),
+    fabricName: fabricForItem ? fabricForItem.name : '',
+    fabricColor: (hasFabricColor() && !isMansardMeshVariant()) ? state.fabricColor : '',
     profileColor: profile.name,
     directionName: dir,
+    directionValue: state.direction,
     handleLabel,
     sashLabel,
     handleValue,
@@ -2741,7 +2861,10 @@ async function submitOrder() {
     });
     const baseClient = dealerActor ? {} : { name: cl.name || '', phone: cl.phone || '', address: cl.address || '', comment: cl.comment || '' };
     const useBonus = isDealer(currentUser) && bonusSpendRequested;
-    const returned = await sbRpc('create_order', { p_items: orderItems, p_client: baseClient, p_use_bonus: useBonus });
+    const returned = await sbRequest('/functions/v1/create-order', {
+      method: 'POST',
+      body: { items: orderItems, client: baseClient, useBonus },
+    });
     const row = returned && returned.order ? returned.order : returned;
     if (!row || !row.id) throw new Error('Заказ не сохранился');
     const order = orderFromRow(row);
@@ -5123,6 +5246,7 @@ function enterApp(user) {
   loadNotifications();
   connectNotificationsRealtime();
   syncPushSubscription();
+  preloadPriceBook();
 }
 
 /* ============ Привязка событий ============ */
