@@ -543,8 +543,9 @@ function montageMapFromRow(v) {
   const src = v && typeof v === 'object' ? v : {};
   const out = {};
   MONTAGE_CATS.forEach(cat => {
+    if (!Object.prototype.hasOwnProperty.call(src, cat)) return;
     const n = Number(src[cat]);
-    out[cat] = Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+    out[cat] = Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
   });
   return out;
 }
@@ -1536,8 +1537,14 @@ function montageEnabledForCat(catId) {
 function montageAmountForCat(catId) {
   if (!currentUser || !montageEnabledForCat(catId)) return 0;
   const map = currentUser.montageByCat || {};
+  if (!Object.prototype.hasOwnProperty.call(map, catId)) return 0;
   const n = Number(map[catId]);
   return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function montageConfiguredForCat(catId) {
+  if (!currentUser || !montageEnabledForCat(catId)) return false;
+  const map = currentUser.montageByCat || {};
+  return Object.prototype.hasOwnProperty.call(map, catId);
 }
 function renderMontageCard() {
   const card = $('montage-card');
@@ -1548,11 +1555,18 @@ function renderMontageCard() {
     collapsed.hidden = true;
     return;
   }
-  card.hidden = false;
-  collapsed.hidden = true;
-  const input = $('montage-input');
-  if (input) input.value = String(montageAmountForCat(state.cat));
-  montageEditing = false;
+  const configured = montageConfiguredForCat(state.cat);
+  if (!configured || montageEditing) {
+    card.hidden = false;
+    collapsed.hidden = true;
+    const input = $('montage-input');
+    if (input) input.value = configured ? String(montageAmountForCat(state.cat)) : '';
+  } else {
+    card.hidden = true;
+    collapsed.hidden = false;
+    const editBtn = $('montage-edit-btn');
+    if (editBtn) editBtn.textContent = 'Монтаж: ' + fmtMoney(montageAmountForCat(state.cat)) + ' · изменить';
+  }
 }
 async function saveMontage() {
   if (!currentUser) return;
@@ -2597,14 +2611,29 @@ function assemblyAreaM2ForConfig(cfg) {
   return Math.max(1, Math.ceil(sq / 10000) / 100);
 }
 function assemblyRatePerM2ForConfig(cfg) {
+  const rates = (opsData().wageRates && opsData().wageRates.assembly) || DEFAULT_WAGE_RATES.assembly;
+  const rateVal = (key) => {
+    const n = Number(rates[key]);
+    if (Number.isFinite(n) && n >= 0) return n;
+    const fb = Number(DEFAULT_WAGE_RATES.assembly[key]);
+    return Number.isFinite(fb) && fb >= 0 ? fb : 0;
+  };
   const t = cfg.type;
-  if (t === 'shutters_uyut_50' || t === 'shutters_uyut_blackout') return 250;
-  if (t === 'mansarda' || cfg.openingDirection === 'mansarda') return cfg.combined ? 400 : 300;
+  if (t === 'shutters_uyut_50' || t === 'shutters_uyut_blackout') return rateVal('curtain');
+  if (t === 'mansarda' || cfg.openingDirection === 'mansarda') return rateVal(cfg.combined ? 'mansard_combo' : 'mansard_single');
   const isDouble = t === 'setka_double' || t === 'partition_double' || cfg.openingDirection === 'center';
-  if (isDouble) return cfg.lowerThreshold ? 500 : 400;
-  return cfg.lowerThreshold ? 400 : 300;
+  const isPartition = t === 'partition_single' || t === 'partition_double' || t === 'bath_screen';
+  const base = isPartition ? 'partition' : 'mesh';
+  return rateVal(base + (isDouble ? '_double_' : '_single_') + (cfg.lowerThreshold ? 'low' : 'normal'));
 }
 function assemblyWageForItem(item) {
+  if (!item) return 0;
+  if (item.catId === 'mosquito') {
+    const area = assemblyAreaM2ForConfig({ widthMm: Math.round(Number(item.width) || 0), heightMm: Math.round(Number(item.height) || 0) });
+    const rates = (opsData().wageRates && opsData().wageRates.assembly) || DEFAULT_WAGE_RATES.assembly;
+    const rate = Number(rates.mosquito);
+    return Math.round(area * (Number.isFinite(rate) && rate >= 0 ? rate : 0));
+  }
   let cfg = item && item.cutConfig ? item.cutConfig : assemblyCutConfigForItem(item);
   if (!cfg) return 0;
   if (cfg.type === 'mansarda' && cfg.combined == null) {
@@ -4668,6 +4697,71 @@ const MATERIAL_DEFS = [
   { id: 'mat-accessories-setki', key: 'accessories_setki', group: 'accessories', name: 'Сетки и перегородки', unit: 'шт', wastePct: 0, locked: true },
 ];
 const MATERIAL_KEYS = new Set(MATERIAL_DEFS.map(m => m.key));
+const WAGE_CATS = [
+  { key: 'mosquito', label: 'Рамочная сетка' },
+  { key: 'mesh', label: 'Сетка плиссе' },
+  { key: 'curtain', label: 'Жалюзи гофре' },
+  { key: 'partition', label: 'Перегородка гофре' },
+  { key: 'mansard', label: 'Мансарда' },
+];
+const DEFAULT_WAGE_RATES = {
+  assembly: {
+    mosquito: 0,
+    mesh_single_normal: 300,
+    mesh_single_low: 400,
+    mesh_double_normal: 400,
+    mesh_double_low: 500,
+    curtain: 250,
+    partition_single_normal: 300,
+    partition_single_low: 400,
+    partition_double_normal: 400,
+    partition_double_low: 500,
+    mansard_single: 300,
+    mansard_combo: 400,
+  },
+  measurer: { mosquito: 0, mesh: 0, curtain: 0, partition: 0, mansard: 0 },
+  installer: { mosquito: 0, mesh: 0, curtain: 0, partition: 0, mansard: 0 },
+};
+const ASSEMBLY_WAGE_GROUPS = [
+  { title: 'Рамочная сетка', rows: [{ key: 'mosquito', label: 'Рамочная сетка' }] },
+  { title: 'Сетка плиссе', rows: [
+    { key: 'mesh_single_normal', label: 'Одностворчатая · обычный порог' },
+    { key: 'mesh_single_low', label: 'Одностворчатая · низкий порог' },
+    { key: 'mesh_double_normal', label: 'Двухстворчатая · обычный порог' },
+    { key: 'mesh_double_low', label: 'Двухстворчатая · низкий порог' },
+  ] },
+  { title: 'Жалюзи гофре', rows: [{ key: 'curtain', label: '50% / блэкаут' }] },
+  { title: 'Перегородка гофре', rows: [
+    { key: 'partition_single_normal', label: 'Одностворчатая · обычный порог' },
+    { key: 'partition_single_low', label: 'Одностворчатая · низкий порог' },
+    { key: 'partition_double_normal', label: 'Двухстворчатая · обычный порог' },
+    { key: 'partition_double_low', label: 'Двухстворчатая · низкий порог' },
+  ] },
+  { title: 'Мансарда', rows: [
+    { key: 'mansard_single', label: 'Сетка или жалюзи' },
+    { key: 'mansard_combo', label: 'Жалюзи + сетка (2 в 1)' },
+  ] },
+];
+function defaultWageRates() {
+  return {
+    assembly: { ...DEFAULT_WAGE_RATES.assembly },
+    measurer: { ...DEFAULT_WAGE_RATES.measurer },
+    installer: { ...DEFAULT_WAGE_RATES.installer },
+  };
+}
+function normalizeWageRates(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = defaultWageRates();
+  ['assembly', 'measurer', 'installer'].forEach(role => {
+    const r = src[role] && typeof src[role] === 'object' ? src[role] : {};
+    Object.keys(out[role]).forEach(key => {
+      if (r[key] === undefined || r[key] === null || r[key] === '') return;
+      const n = Number(r[key]);
+      if (Number.isFinite(n) && n >= 0) out[role][key] = n;
+    });
+  });
+  return out;
+}
 function defaultMaterials() {
   return MATERIAL_DEFS.map(m => ({ ...m, price: 0, stock: 0 }));
 }
@@ -4763,7 +4857,7 @@ function migrateMaterials(list) {
   return { materials: next, changed };
 }
 function opsData() {
-  if (!db) return { teamPayouts: [], materials: defaultMaterials() };
+  if (!db) return { teamPayouts: [], materials: defaultMaterials(), wageRates: defaultWageRates() };
   if (!db.settings) db.settings = { company: { ...DEFAULT_COMPANY } };
   if (!db.settings.company || typeof db.settings.company !== 'object') db.settings.company = { ...DEFAULT_COMPANY };
   const c = db.settings.company;
@@ -4784,7 +4878,11 @@ function opsData() {
     m.wastePct = Number(m.wastePct) || 0;
     if (!m.unit) m.unit = 'шт';
   });
-  if (schemaChanged) {
+  const wageRates = normalizeWageRates(ops.wageRates);
+  const wageChanged = ops.wageRatesVersion !== 1 || JSON.stringify(ops.wageRates || null) !== JSON.stringify(wageRates);
+  ops.wageRates = wageRates;
+  ops.wageRatesVersion = 1;
+  if (schemaChanged || wageChanged) {
     try { saveDb(); } catch (e) {}
     if (sbSession && currentUser && isGlobalAdmin(currentUser)) {
       setTimeout(() => { saveOpsData(true); }, 0);
@@ -4827,11 +4925,16 @@ function teamMemberUsers() {
   const superAdminIds = users.filter(u => u.role === 'superadmin').map(u => u.id);
   const branchRoot = superOwner ? superOwner.id : currentUser.id;
   const allowedOwners = new Set([branchRoot, currentUser.id, ...superAdminIds].filter(Boolean));
+  const roleOrder = { measurer: 0, installer: 1, assembler: 2, measurer_installer: 1 };
   return users.filter(u => roles.includes(u.role) && (
     !u.ownerId ||
     allowedOwners.has(u.ownerId) ||
     (u.parentId && allowedOwners.has(u.parentId))
-  )).sort((a, b) => String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''), 'ru'));
+  )).sort((a, b) => {
+    const d = (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9);
+    if (d) return d;
+    return String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''), 'ru');
+  });
 }
 function teamEarnedEntries(user) {
   const list = [];
@@ -4878,10 +4981,24 @@ async function payTeamMember(userId, amount, all) {
   renderOps();
   if (ok) toast('Выплата ' + fmtMoney(pay) + ' записана');
 }
+function renderWageCalcBlock() {
+  const wr = opsData().wageRates || defaultWageRates();
+  const rowHtml = (role, key, label, value) => `<label class="wage-row"><span class="wage-name">${esc(label)}</span><input class="mat-input wage-input" type="number" inputmode="decimal" min="0" step="1" data-wage-role="${esc(role)}" data-wage-key="${esc(key)}" value="${Number(value) > 0 ? esc(Math.round(Number(value))) : ''}" aria-label="${esc(role + ' ' + label)}"></label>`;
+  const roleBlock = (role, title) => `<div class="wage-block"><h3>${esc(title)}</h3><div class="wage-rows">${WAGE_CATS.map(c => rowHtml(role, c.key, c.label, (wr[role] || {})[c.key])).join('')}</div></div>`;
+  const assemblyHtml = ASSEMBLY_WAGE_GROUPS.map(group => `<div class="wage-subgroup"><div class="wage-group-title">${esc(group.title)}</div><div class="wage-rows">${group.rows.map(r => rowHtml('assembly', r.key, r.label, (wr.assembly || {})[r.key])).join('')}</div></div>`).join('');
+  return `<div class="card" id="wage-calc-card">
+    <h2>Расчёт</h2>
+    <div class="hint" style="margin-bottom:8px;">Ставки зарплаты: рубли за м². Замерщик/Монтажник считается по ставкам замерщика и монтажника — отдельной таблицы для него нет.</div>
+    ${roleBlock('measurer', 'Замерщик')}
+    ${roleBlock('installer', 'Монтажник')}
+    <div class="wage-block"><h3>Сборщик</h3>${assemblyHtml}</div>
+  </div>`;
+}
 function renderOpsTeam() {
+  const calcHtml = renderWageCalcBlock();
   const members = teamMemberUsers();
   if (!members.length) {
-    return '<div class="card"><h2>Зарплата команды</h2><div class="empty">В ветке владельца пока нет замерщиков, монтажников или сборщиков.</div></div>';
+    return calcHtml + '<div class="card"><h2>Зарплата команды</h2><div class="empty">В ветке владельца пока нет замерщиков, монтажников или сборщиков.</div></div>';
   }
   const ops = opsData();
   const cards = members.map(u => {
@@ -4923,7 +5040,7 @@ function renderOpsTeam() {
       ${historyHtml}
     </div>`;
   }).join('');
-  return `<div class="card"><h2>Зарплата команды</h2><div class="hint" style="margin-bottom:10px;">Замерщики, монтажники и сборщики ветки владельца. В сумму входят выполненные изделия (статус «Собрано»). «Оплачено» — частичная выплата (аванс), «Всё» — выплатить весь остаток и сбросить счётчик в 0.</div></div>
+  return calcHtml + `<div class="card"><h2>Зарплата команды</h2><div class="hint" style="margin-bottom:10px;">Замерщики, монтажники и сборщики ветки владельца. В сумму входят выполненные изделия (статус «Собрано»). «Оплачено» — частичная выплата (аванс), «Всё» — выплатить весь остаток и сбросить счётчик в 0.</div></div>
     <div style="display:flex;flex-direction:column;gap:10px;">${cards}</div>`;
 }
 
@@ -5507,6 +5624,20 @@ function bindApp() {
   const opsContent = $('ops-content');
   if (opsContent) {
     opsContent.addEventListener('change', e => {
+      const wageInp = e.target.closest('[data-wage-role][data-wage-key]');
+      if (wageInp) {
+        if (!currentUser || !isGlobalAdmin(currentUser)) return;
+        const role = wageInp.dataset.wageRole;
+        const key = wageInp.dataset.wageKey;
+        const raw = String(wageInp.value || '').replace(',', '.');
+        const num = raw === '' ? 0 : Number(raw);
+        const ops = opsData();
+        if (!ops.wageRates || typeof ops.wageRates !== 'object') ops.wageRates = defaultWageRates();
+        if (!ops.wageRates[role] || typeof ops.wageRates[role] !== 'object') ops.wageRates[role] = {};
+        ops.wageRates[role][key] = Number.isFinite(num) && num >= 0 ? num : 0;
+        saveOpsData().then(() => renderOps());
+        return;
+      }
       const inp = e.target.closest('[data-mat-id][data-mat-field]');
       if (!inp || !currentUser || !isGlobalAdmin(currentUser)) return;
       const ops = opsData();
@@ -5612,6 +5743,19 @@ window.addEventListener('DOMContentLoaded', () => {
   loadDb();
   bindApp();
   loadLogoDataUrl();
+  if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || swReloading) return;
+      swReloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.update().catch(() => {});
+      if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }).catch(() => {});
+  }
   if (!localStorage.getItem(SB_SESSION_KEY)) showLoginScreen();
   cloudRestoreSession().then(user => {
     if (!user) { showLoginScreen(); return; }
