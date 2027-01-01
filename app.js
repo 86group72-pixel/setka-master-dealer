@@ -539,6 +539,15 @@ async function sbUpsert(table, data, onConflict) {
   });
 }
 
+function montageMapFromRow(v) {
+  const src = v && typeof v === 'object' ? v : {};
+  const out = {};
+  MONTAGE_CATS.forEach(cat => {
+    const n = Number(src[cat]);
+    out[cat] = Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  });
+  return out;
+}
 function profileFromRow(r) {
   return {
     id: r.id,
@@ -556,6 +565,7 @@ function profileFromRow(r) {
     requisites: r.requisites || {},
     montage: Number(r.montage) || 0,
     montageConfigured: !!r.montage_configured,
+    montageByCat: montageMapFromRow(r.montage_by_cat),
     appPinSalt: r.app_pin_salt || undefined,
     appPinHash: r.app_pin_hash || undefined,
     biometricCredential: r.biometric_credential || undefined,
@@ -1525,8 +1535,8 @@ function montageEnabledForCat(catId) {
 }
 function montageAmountForCat(catId) {
   if (!currentUser || !montageEnabledForCat(catId)) return 0;
-  if (currentUser.montageConfigured !== true) return 0;
-  const n = Number(currentUser.montage);
+  const map = currentUser.montageByCat || {};
+  const n = Number(map[catId]);
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 function renderMontageCard() {
@@ -1538,20 +1548,16 @@ function renderMontageCard() {
     collapsed.hidden = true;
     return;
   }
-  const configured = currentUser.montageConfigured === true;
-  if (!configured || montageEditing) {
-    card.hidden = false;
-    collapsed.hidden = true;
-    const input = $('montage-input');
-    const val = Number(currentUser.montage);
-    input.value = configured && Number.isFinite(val) ? String(Math.round(val)) : '';
-  } else {
-    card.hidden = true;
-    collapsed.hidden = false;
-  }
+  card.hidden = false;
+  collapsed.hidden = true;
+  const input = $('montage-input');
+  if (input) input.value = String(montageAmountForCat(state.cat));
+  montageEditing = false;
 }
 async function saveMontage() {
   if (!currentUser) return;
+  const catId = state.cat;
+  if (!montageEnabledForCat(catId)) return;
   const raw = String($('montage-input').value || '').trim().replace(/\s+/g, '').replace(',', '.');
   const num = raw === '' ? 0 : Number(raw);
   if (!Number.isFinite(num) || num < 0 || num > 10000000) {
@@ -1560,21 +1566,24 @@ async function saveMontage() {
   }
   const value = Math.round(num);
   try {
-    await sbRpc('update_my_montage', { p_montage: value, p_configured: true });
+    await sbRpc('update_my_montage_cat', { p_cat: catId, p_montage: value });
   } catch (e) {
     console.warn('saveMontage:', e);
     toast('Не удалось сохранить монтаж: ' + (e.message || e));
     return;
   }
-  currentUser.montage = value;
-  currentUser.montageConfigured = true;
+  if (!currentUser.montageByCat || typeof currentUser.montageByCat !== 'object') currentUser.montageByCat = {};
+  currentUser.montageByCat[catId] = value;
   const stored = db && Array.isArray(db.users) ? db.users.find(u => u.id === currentUser.id) : null;
-  if (stored) { stored.montage = value; stored.montageConfigured = true; }
+  if (stored) {
+    if (!stored.montageByCat || typeof stored.montageByCat !== 'object') stored.montageByCat = {};
+    stored.montageByCat[catId] = value;
+  }
   saveDb();
   montageEditing = false;
   renderMontageCard();
   renderPrice();
-  toast('Монтаж сохранён');
+  toast('Монтаж для категории сохранён');
 }
 function markupSourceForUser(user) {
   if (!user) return null;
@@ -3534,9 +3543,7 @@ async function navigateFromNotification(n) {
         const rows = await sbRequest('/rest/v1/subdealer_requests?select=*&order=created_at.desc');
         if (Array.isArray(rows)) { db.subdealerRequests = rows; saveDb(); }
       } catch (e) { console.warn('refresh subdealer requests:', e); }
-      opsTab = 'access';
-      switchTab('ops');
-      renderOps();
+      switchTab('users');
       return;
     }
     if (currentUser.role === 'owner') {
@@ -4271,7 +4278,9 @@ async function createUserFromForm() {
   }
   $('new-user-name').value = ''; $('new-user-email').value = ''; $('new-user-pass').value = '';
   $('new-user-phone').value = ''; $('new-user-org').value = '';
-  renderUsers(); toast('Пользователь создан');
+  renderUsers();
+  if (isGlobalAdmin(currentUser)) renderOps();
+  toast('Пользователь создан');
 }
 
 async function editUserByAdmin(userId) {
@@ -4632,19 +4641,126 @@ async function logout() {
 
 /* ============ Прочее: зарплата команды, материалы, заявки ============ */
 let opsTab = 'team';
+const MATERIAL_GROUPS = [
+  { id: 'profile', title: 'Профиль:', keys: ['profile_frame', 'profile_sash', 'profile_insert'] },
+  { id: 'canvas', title: 'Полотно:', keys: ['mesh', 'mesh_plisse', 'fabric_50', 'fabric_blackout'] },
+  { id: 'thread', title: 'Нить', keys: ['thread_plisse', 'thread_jaluzi'] },
+  { id: 'hardware', title: '', keys: ['rivets', 'stoppers', 'magnets', 'handles'] },
+  { id: 'accessories', title: 'Комплекты аксессуаров:', keys: ['accessories_mosquito', 'accessories_jaluzi', 'accessories_setki'] },
+  { id: 'other', title: 'Прочие материалы:', keys: [] },
+];
+const MATERIAL_DEFS = [
+  { id: 'mat-profile-frame', key: 'profile_frame', group: 'profile', name: 'Рама', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-profile-sash', key: 'profile_sash', group: 'profile', name: 'Створка', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-profile-insert', key: 'profile_insert', group: 'profile', name: 'Вставка', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-mesh', key: 'mesh', group: 'canvas', name: 'Москитная сетка (полотно)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-mesh-plisse', key: 'mesh_plisse', group: 'canvas', name: 'Сетка плиссе', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-fabric-50', key: 'fabric_50', group: 'canvas', name: 'Ткань (50%)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-fabric-blackout', key: 'fabric_blackout', group: 'canvas', name: 'Ткань блэкаут', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-thread-plisse', key: 'thread_plisse', group: 'thread', name: 'Нить для плиссе', unit: 'м', wastePct: 0, locked: true },
+  { id: 'mat-thread-jaluzi', key: 'thread_jaluzi', group: 'thread', name: 'Нить для жалюзи', unit: 'м', wastePct: 0, locked: true },
+  { id: 'mat-rivets', key: 'rivets', group: 'hardware', name: 'Заклёпки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-stoppers', key: 'stoppers', group: 'hardware', name: 'Стопоры', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-magnets', key: 'magnets', group: 'hardware', name: 'Магнитные вставки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-handles', key: 'handles', group: 'hardware', name: 'Ручки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-mosquito', key: 'accessories_mosquito', group: 'accessories', name: 'Москитная сетка', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-jaluzi', key: 'accessories_jaluzi', group: 'accessories', name: 'Жалюзи', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-setki', key: 'accessories_setki', group: 'accessories', name: 'Сетки и перегородки', unit: 'шт', wastePct: 0, locked: true },
+];
+const MATERIAL_KEYS = new Set(MATERIAL_DEFS.map(m => m.key));
 function defaultMaterials() {
-  return [
-    { id: 'mat-profile', key: 'profile', name: 'Профиль (рама, створка, вставки)', unit: 'м', price: 0, stock: 0, wastePct: 5 },
-    { id: 'mat-mesh', key: 'mesh', name: 'Москитная сетка', unit: 'м²', price: 0, stock: 0, wastePct: 5 },
-    { id: 'mat-fabric', key: 'fabric', name: 'Полотно / ткань', unit: 'м²', price: 0, stock: 0, wastePct: 5 },
-    { id: 'mat-thread', key: 'thread', name: 'Нить', unit: 'м', price: 0, stock: 0, wastePct: 0 },
-    { id: 'mat-rivets', key: 'rivets', name: 'Заклёпки', unit: 'шт', price: 0, stock: 0, wastePct: 0 },
-    { id: 'mat-stoppers', key: 'stoppers', name: 'Стопоры', unit: 'шт', price: 0, stock: 0, wastePct: 0 },
-    { id: 'mat-magnets', key: 'magnets', name: 'Магнитные вставки', unit: 'шт', price: 0, stock: 0, wastePct: 0 },
-    { id: 'mat-handles', key: 'handles', name: 'Ручки', unit: 'шт', price: 0, stock: 0, wastePct: 0 },
-    { id: 'mat-accessories', key: 'accessories', name: 'Комплекты аксессуаров', unit: 'шт', price: 0, stock: 0, wastePct: 0 },
-    { id: 'mat-inserts', key: 'inserts', name: 'Вставка под сетку / полотно', unit: 'м', price: 0, stock: 0, wastePct: 5 },
-  ];
+  return MATERIAL_DEFS.map(m => ({ ...m, price: 0, stock: 0 }));
+}
+function migrateMaterialsOld(list) {
+  const next = defaultMaterials();
+  const byKey = k => next.find(m => m.key === k);
+  const old = {};
+  (Array.isArray(list) ? list : []).forEach(m => { if (m && m.key) old[m.key] = m; });
+  const setVals = (key, src, opts = {}) => {
+    if (!src) return;
+    const d = byKey(key);
+    if (!d) return;
+    if (opts.price !== false) d.price = Number(src.price) || 0;
+    if (opts.stock !== false) d.stock = Number(src.stock) || 0;
+    if (opts.waste !== false) d.wastePct = Number(src.wastePct) || 0;
+  };
+  if (old.profile) {
+    setVals('profile_frame', old.profile);
+    setVals('profile_sash', old.profile, { stock: false });
+    setVals('profile_insert', old.inserts || old.profile, { stock: !!old.inserts });
+  } else if (old.inserts) {
+    setVals('profile_insert', old.inserts);
+  }
+  if (old.mesh) {
+    setVals('mesh_plisse', old.mesh);
+    setVals('mesh', old.mesh, { stock: false });
+  }
+  if (old.fabric) {
+    setVals('fabric_50', old.fabric);
+    setVals('fabric_blackout', old.fabric, { stock: false });
+  }
+  if (old.thread) {
+    setVals('thread_plisse', old.thread);
+    setVals('thread_jaluzi', old.thread, { stock: false });
+  }
+  if (old.accessories) {
+    setVals('accessories_setki', old.accessories);
+    setVals('accessories_mosquito', old.accessories, { stock: false });
+    setVals('accessories_jaluzi', old.accessories, { stock: false });
+  }
+  ['rivets', 'stoppers', 'magnets', 'handles'].forEach(k => setVals(k, old[k]));
+  const legacyKnown = new Set(['profile', 'mesh', 'fabric', 'thread', 'rivets', 'stoppers', 'magnets', 'handles', 'accessories', 'inserts']);
+  (Array.isArray(list) ? list : []).forEach(m => {
+    if (!m || !m.key || legacyKnown.has(m.key)) return;
+    next.push({
+      id: m.id || ('mat-' + Math.random().toString(36).slice(2, 9)),
+      key: m.key,
+      group: 'other',
+      name: m.name || 'Материал',
+      unit: m.unit || 'шт',
+      price: Number(m.price) || 0,
+      stock: Number(m.stock) || 0,
+      wastePct: Number(m.wastePct) || 0,
+    });
+  });
+  return next;
+}
+function migrateMaterials(list) {
+  if (!Array.isArray(list) || !list.length) return { materials: defaultMaterials(), changed: true };
+  const hasNewSchema = list.some(m => m && m.key === 'profile_frame');
+  if (!hasNewSchema) return { materials: migrateMaterialsOld(list), changed: true };
+  const byKey = {};
+  list.forEach(m => { if (m && m.key) byKey[m.key] = m; });
+  const next = MATERIAL_DEFS.map(def => {
+    const old = byKey[def.key];
+    if (!old) return { ...def, price: 0, stock: 0 };
+    return {
+      ...def,
+      price: Number(old.price) || 0,
+      stock: Number(old.stock) || 0,
+      wastePct: old.wastePct !== undefined ? Number(old.wastePct) || 0 : def.wastePct,
+      unit: old.unit || def.unit,
+      name: def.name,
+    };
+  });
+  let changed = next.length !== list.length;
+  list.forEach(m => {
+    if (!m || !m.key || MATERIAL_KEYS.has(m.key)) return;
+    if (!next.some(x => x.key === m.key)) {
+      next.push({
+        id: m.id || ('mat-' + Math.random().toString(36).slice(2, 9)),
+        key: m.key,
+        group: 'other',
+        name: m.name || 'Материал',
+        unit: m.unit || 'шт',
+        price: Number(m.price) || 0,
+        stock: Number(m.stock) || 0,
+        wastePct: Number(m.wastePct) || 0,
+      });
+      changed = true;
+    }
+  });
+  return { materials: next, changed };
 }
 function opsData() {
   if (!db) return { teamPayouts: [], materials: defaultMaterials() };
@@ -4654,15 +4770,26 @@ function opsData() {
   if (!c.__ops || typeof c.__ops !== 'object') c.__ops = {};
   const ops = c.__ops;
   if (!Array.isArray(ops.teamPayouts)) ops.teamPayouts = [];
-  if (!Array.isArray(ops.materials) || !ops.materials.length) ops.materials = defaultMaterials();
+  const migrated = migrateMaterials(ops.materials);
+  const schemaChanged = ops.materialsVersion !== 2 || migrated.changed;
+  ops.materials = migrated.materials;
+  ops.materialsVersion = 2;
   ops.materials.forEach(m => {
     if (!m.id) m.id = 'mat-' + Math.random().toString(36).slice(2, 9);
     if (!m.key) m.key = m.id;
+    if (!m.group) m.group = MATERIAL_KEYS.has(m.key) ? (MATERIAL_DEFS.find(d => d.key === m.key) || {}).group || 'other' : 'other';
+    if (!m.name) m.name = m.key;
     m.price = Number(m.price) || 0;
     m.stock = Number(m.stock) || 0;
     m.wastePct = Number(m.wastePct) || 0;
     if (!m.unit) m.unit = 'шт';
   });
+  if (schemaChanged) {
+    try { saveDb(); } catch (e) {}
+    if (sbSession && currentUser && isGlobalAdmin(currentUser)) {
+      setTimeout(() => { saveOpsData(true); }, 0);
+    }
+  }
   return ops;
 }
 async function saveOpsData(silent) {
@@ -4680,12 +4807,12 @@ async function saveOpsData(silent) {
 async function refreshOpsFromCloud() {
   if (!currentUser || !isGlobalAdmin(currentUser) || !sbSession) return;
   try {
-    const rows = await sbRequest('/rest/v1/app_settings?select=*&id=eq.1');
-    const company = Array.isArray(rows) && rows[0] && rows[0].company;
-    if (company && typeof company === 'object' && company.__ops && typeof company.__ops === 'object') {
+    const rows = await sbRequest('/rest/v1/company_requisites?select=*&id=eq.1');
+    const data = Array.isArray(rows) && rows[0] && rows[0].data;
+    if (data && typeof data === 'object' && data.__ops && typeof data.__ops === 'object') {
       if (!db.settings) db.settings = { company: { ...DEFAULT_COMPANY } };
       if (!db.settings.company) db.settings.company = { ...DEFAULT_COMPANY };
-      db.settings.company.__ops = company.__ops;
+      db.settings.company.__ops = data.__ops;
       saveDb();
     }
   } catch (e) { console.warn('refreshOpsFromCloud:', e); }
@@ -4693,10 +4820,18 @@ async function refreshOpsFromCloud() {
 
 /* --- Зарплата команды --- */
 function teamMemberUsers() {
-  if (!currentUser) return [];
-  const roles = ['assembler', 'installer', 'measurer_installer'];
-  return visibleUsersFor(currentUser).filter(u => roles.includes(u.role))
-    .sort((a, b) => String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''), 'ru'));
+  if (!currentUser || !isGlobalAdmin(currentUser)) return [];
+  const roles = ['measurer', 'installer', 'measurer_installer', 'assembler'];
+  const users = db && Array.isArray(db.users) ? db.users : [];
+  const superOwner = users.find(u => u.role === 'superowner') || null;
+  const superAdminIds = users.filter(u => u.role === 'superadmin').map(u => u.id);
+  const branchRoot = superOwner ? superOwner.id : currentUser.id;
+  const allowedOwners = new Set([branchRoot, currentUser.id, ...superAdminIds].filter(Boolean));
+  return users.filter(u => roles.includes(u.role) && (
+    !u.ownerId ||
+    allowedOwners.has(u.ownerId) ||
+    (u.parentId && allowedOwners.has(u.parentId))
+  )).sort((a, b) => String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''), 'ru'));
 }
 function teamEarnedEntries(user) {
   const list = [];
@@ -4746,7 +4881,7 @@ async function payTeamMember(userId, amount, all) {
 function renderOpsTeam() {
   const members = teamMemberUsers();
   if (!members.length) {
-    return '<div class="card"><h2>Зарплата команды</h2><div class="empty">В ветке пока нет сборщиков или монтажников.</div></div>';
+    return '<div class="card"><h2>Зарплата команды</h2><div class="empty">В ветке владельца пока нет замерщиков, монтажников или сборщиков.</div></div>';
   }
   const ops = opsData();
   const cards = members.map(u => {
@@ -4788,7 +4923,7 @@ function renderOpsTeam() {
       ${historyHtml}
     </div>`;
   }).join('');
-  return `<div class="card"><h2>Зарплата команды</h2><div class="hint" style="margin-bottom:10px;">Сборщики и монтажники вашей ветки. В сумму входят выполненные изделия (статус «Собрано»). «Оплачено» — частичная выплата (аванс), «Всё» — выплатить весь остаток и сбросить счётчик в 0.</div></div>
+  return `<div class="card"><h2>Зарплата команды</h2><div class="hint" style="margin-bottom:10px;">Замерщики, монтажники и сборщики ветки владельца. В сумму входят выполненные изделия (статус «Собрано»). «Оплачено» — частичная выплата (аванс), «Всё» — выплатить весь остаток и сбросить счётчик в 0.</div></div>
     <div style="display:flex;flex-direction:column;gap:10px;">${cards}</div>`;
 }
 
@@ -4957,19 +5092,26 @@ function mcConfigForItem(item) {
   return null;
 }
 function mcUsageForConfig(cfg) {
-  const u = { profile: 0, mesh: 0, fabric: 0, thread: 0, rivets: 0, stoppers: 0, magnets: 0, handles: 0, accessories: 0, inserts: 0 };
+  const u = {
+    profile_frame: 0, profile_sash: 0, profile_insert: 0,
+    mesh: 0, mesh_plisse: 0, fabric_50: 0, fabric_blackout: 0,
+    thread_plisse: 0, thread_jaluzi: 0,
+    rivets: 0, stoppers: 0, magnets: 0, handles: 0,
+    accessories_mosquito: 0, accessories_jaluzi: 0, accessories_setki: 0,
+  };
   if (!cfg) return u;
   const t = cfg.type;
   const w = parseInt(cfg.widthMm, 10);
   const h = parseInt(cfg.heightMm, 10);
   if (MATCUT_SHUTTER_TYPES.has(t)) {
     const geo = mcCurtainGeometry(cfg);
-    u.profile += geo.frameMm / 1000;
-    u.fabric += geo.fabricAreaMm2 / 1e6;
-    u.inserts += geo.insertMm / 1000;
-    u.thread += (Math.floor(geo.threadPerUnitMm) * geo.threadCount) / 1000;
+    u.profile_frame += geo.frameMm / 1000;
+    u.profile_insert += geo.insertMm / 1000;
+    if (t === 'shutters_uyut_blackout') u.fabric_blackout += geo.fabricAreaMm2 / 1e6;
+    else u.fabric_50 += geo.fabricAreaMm2 / 1e6;
+    u.thread_jaluzi += (Math.floor(geo.threadPerUnitMm) * geo.threadCount) / 1000;
     u.rivets += geo.rivetCount;
-    u.accessories += 1;
+    u.accessories_jaluzi += 1;
     return u;
   }
   if (!MATCUT_MESH_TYPES.has(t) && t !== 'bath_screen') return u;
@@ -4986,6 +5128,7 @@ function mcUsageForConfig(cfg) {
   else { frameVDim = geo.frameHeight; frameHDim = geo.frameWidth; profileDim = geo.profileHeight; }
   const heightInsertQty = fromCenter ? 0 : (swap ? 2 : 1);
   const isPartitionLike = ['partition_single', 'partition_double', 'bath_screen'].includes(t);
+  const isSetka = t === 'setka_single' || t === 'setka_double';
   const isMansard = t === 'mansarda';
   const deductFabricHeight = isPartitionLike || isMansard;
   const leftKind = isPartitionLike ? 'fabric' : (cfg.fillLeft === 'fabric' ? 'fabric' : (cfg.fillLeft === 'mesh' ? 'mesh' : (isMansard && !cfg.meshType ? 'fabric' : 'mesh')));
@@ -4993,14 +5136,21 @@ function mcUsageForConfig(cfg) {
   const heightForKind = kind => eH - geo.meshHeight - ((deductFabricHeight && kind === 'fabric') ? 3 : 0);
   const sashCount = twoSides ? 2 : 1;
   const sashSize = eH - geo.sash - 1;
-  u.profile += ((h - frameVDim) * 2 + (w - frameHDim) * (lowThreshold ? 1 : 2)) / 1000;
-  if (lowThreshold) u.profile += w / 1000;
-  u.profile += (sashSize * sashCount) / 1000;
-  u.profile += ((w - frameHDim) * ((swap || lowThreshold) ? 1 : 2)) / 1000;
-  if (heightInsertQty > 0) u.profile += ((h - profileDim) * heightInsertQty) / 1000;
-  u.inserts += ((eH - geo.meshInsert) * (twoSides ? 4 : 2)) / 1000;
+  u.profile_frame += ((h - frameVDim) * 2 + (w - frameHDim) * (lowThreshold ? 1 : 2)) / 1000;
+  if (lowThreshold) u.profile_frame += w / 1000;
+  u.profile_sash += (sashSize * sashCount) / 1000;
+  u.profile_insert += ((w - frameHDim) * ((swap || lowThreshold) ? 1 : 2)) / 1000;
+  if (heightInsertQty > 0) u.profile_insert += ((h - profileDim) * heightInsertQty) / 1000;
+  u.profile_insert += ((eH - geo.meshInsert) * (twoSides ? 4 : 2)) / 1000;
   const combinedEffective = !!cfg.combined && twoSides;
-  const addFill = (kind, area) => { if (kind === 'fabric') u.fabric += area; else u.mesh += area; };
+  const materialKeyFor = kind => {
+    if (kind === 'fabric') return isPartitionLike ? 'fabric_blackout' : 'fabric_50';
+    return isSetka ? 'mesh_plisse' : 'mesh';
+  };
+  const addFill = (kind, area) => {
+    const key = materialKeyFor(kind);
+    u[key] += area;
+  };
   if (combinedEffective) {
     addFill(leftKind, heightForKind(leftKind) * mcComboSideWaves(cfg, leftKind) * mcFillStep(leftKind) / 1e6);
     addFill(rightKind, heightForKind(rightKind) * mcComboSideWaves(cfg, rightKind) * mcFillStep(rightKind) / 1e6);
@@ -5012,16 +5162,16 @@ function mcUsageForConfig(cfg) {
   const spacing = mcThreadSpacingMm(cfg);
   const threadBase = eW + eH + geo.threadExtra;
   if (spacing < 300 || perSashThreads <= 2) {
-    u.thread += (threadBase * totalThreads) / 1000;
+    u.thread_plisse += (threadBase * totalThreads) / 1000;
   } else {
     const layers = Math.floor(perSashThreads / 2);
     for (let k = 0; k < layers; k++) {
       const qty = 2 * sashCount;
-      u.thread += ((threadBase - 300 * k) * qty) / 1000;
+      u.thread_plisse += ((threadBase - 300 * k) * qty) / 1000;
     }
     if (perSashThreads % 2 === 1) {
       const k = layers;
-      u.thread += ((threadBase - 300 * k) * sashCount) / 1000;
+      u.thread_plisse += ((threadBase - 300 * k) * sashCount) / 1000;
     }
   }
   u.rivets += totalThreads;
@@ -5034,7 +5184,21 @@ function mcUsageForConfig(cfg) {
     else addMagnetic = twoSides;
   }
   if (addMagnetic) u.magnets += 2;
-  u.accessories += twoSides ? 2 : 1;
+  if (isMansard) {
+    if (combinedEffective) {
+      u.accessories_jaluzi += 1;
+      u.accessories_mosquito += 1;
+    } else if (leftKind === 'mesh' && rightKind === 'mesh') {
+      u.accessories_mosquito += twoSides ? 2 : 1;
+    } else if (leftKind === 'fabric' && rightKind === 'fabric') {
+      u.accessories_jaluzi += twoSides ? 2 : 1;
+    } else {
+      u.accessories_jaluzi += 1;
+      u.accessories_mosquito += 1;
+    }
+  } else {
+    u.accessories_setki += twoSides ? 2 : 1;
+  }
   const knob = mcKnobRow(cfg);
   if (knob) u.handles += Number(knob.qty) || 0;
   return u;
@@ -5066,102 +5230,76 @@ function matStats(m, usageMap) {
   const price = Math.max(0, Number(m.price) || 0);
   return { usage, stock, wastePct, waste, remainder, price, stockCost: stock * price, usageCost: usage * price, wasteCost: waste * price, remainderCost: remainder * price };
 }
-function renderOpsStockPane() {
+function renderMaterialsPane(mode) {
   const usageMap = aggregateMaterialUsage();
   const ops = opsData();
-  const cards = ops.materials.map(m => {
-    const st = matStats(m, usageMap);
-    const remStyle = st.remainder < 0 ? ' style="color:#b3261e;"' : '';
-    return `<div class="mat-card" data-mat-card="${esc(m.id)}">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-        <div><b>${esc(m.name)}</b> <span class="ops-badge">${esc(m.unit)}</span></div>
-        <button class="delete-btn" data-mat-del="${esc(m.id)}">Удалить</button>
-      </div>
-      <div class="mat-fields">
-        <label>Наличие (вбивает владелец), ${esc(m.unit)}
-          <input type="number" inputmode="decimal" min="0" step="0.01" data-mat-id="${esc(m.id)}" data-mat-field="stock" value="${esc(m.stock)}">
-        </label>
-        <label>Мусор, % от расхода
-          <input type="number" inputmode="decimal" min="0" max="100" step="0.5" data-mat-id="${esc(m.id)}" data-mat-field="wastePct" value="${esc(m.wastePct)}">
-        </label>
-        <label>Цена за ед., ₽
-          <input type="number" inputmode="decimal" min="0" step="1" data-mat-id="${esc(m.id)}" data-mat-field="price" value="${esc(m.price)}">
-        </label>
-      </div>
-      <div class="mat-calc">
-        Расход по картам раскроя: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> ·
-        В мусор: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> ·
-        Остаток: <b${remStyle}>${fmtQty(st.remainder)} ${esc(m.unit)}</b>${st.remainder < 0 ? ' — <span style="color:#b3261e;">недостача</span>' : ''}
-      </div>
-    </div>`;
+  const byKey = {};
+  ops.materials.forEach(m => { byKey[m.key] = m; });
+  const custom = ops.materials.filter(m => !MATERIAL_KEYS.has(m.key));
+  const totals = { stockCost: 0, usageCost: 0, wasteCost: 0, remainderCost: 0 };
+  const groupsHtml = MATERIAL_GROUPS.map(group => {
+    const items = group.id === 'other' ? custom : group.keys.map(k => byKey[k]).filter(Boolean);
+    if (!items.length) return '';
+    const rowsHtml = items.map(m => {
+      const st = matStats(m, usageMap);
+      totals.stockCost += st.stockCost;
+      totals.usageCost += st.usageCost;
+      totals.wasteCost += st.wasteCost;
+      totals.remainderCost += st.remainderCost;
+      const remStyle = st.remainder < 0 ? ' style="color:#b3261e;"' : '';
+      const summary = mode === 'cost'
+        ? `Наличие: <b>${fmtMoney(st.stockCost)}</b> · Расход: <b>${fmtMoney(st.usageCost)}</b> · Брак: <b>${fmtMoney(st.wasteCost)}</b> · Остаток: <b${st.remainderCost < 0 ? ' style="color:#b3261e;"' : ''}>${fmtMoney(st.remainderCost)}</b>`
+        : `Расход: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> · Брак: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> · Остаток: <b${remStyle}>${fmtQty(st.remainder)} ${esc(m.unit)}</b>${st.remainder < 0 ? ' — <span style="color:#b3261e;">недостача</span>' : ''}`;
+      const del = !MATERIAL_KEYS.has(m.key)
+        ? `<button type="button" class="mat-del" data-mat-del="${esc(m.id)}" title="Удалить материал" aria-label="Удалить материал">×</button>`
+        : '';
+      return `<div class="mat-row" data-mat-card="${esc(m.id)}">
+        <div class="mat-name"><span class="mat-name-text">${esc(m.name)}</span><span class="mat-unit">${esc(m.unit)}</span>${del}</div>
+        <input class="mat-input" type="number" inputmode="decimal" min="0" step="0.01" data-mat-id="${esc(m.id)}" data-mat-field="stock" value="${esc(m.stock)}" aria-label="Наличие ${esc(m.name)}">
+        <input class="mat-input" type="number" inputmode="decimal" min="0" step="1" data-mat-id="${esc(m.id)}" data-mat-field="price" value="${esc(m.price)}" aria-label="Цена ${esc(m.name)}">
+        <input class="mat-input" type="number" inputmode="decimal" min="0" max="100" step="0.5" data-mat-id="${esc(m.id)}" data-mat-field="wastePct" value="${esc(m.wastePct)}" aria-label="Брак ${esc(m.name)}">
+        <div class="mat-calc">${summary}</div>
+      </div>`;
+    }).join('');
+    return `<div class="mat-group">${group.title ? `<div class="mat-group-title">${esc(group.title)}</div>` : ''}${rowsHtml}</div>`;
   }).join('');
-  return `<div class="card"><h2>Наличие материалов</h2><div class="hint" style="margin-bottom:10px;">Владелец вбивает наличие (закуплено / есть на складе), система вычитает расход по картам раскроя и мусор и показывает остаток. Значения сохраняются автоматически.</div></div>
-    <div style="display:flex;flex-direction:column;gap:10px;">${cards}</div>
-    <div class="card" style="margin-top:10px;">
-      <h3 style="margin:0 0 8px;">Добавить материал</h3>
-      <div class="field"><label for="new-mat-name">Название</label><input type="text" id="new-mat-name" autocomplete="off" placeholder="Например, саморезы"></div>
-      <div class="field-row">
-        <div class="field"><label for="new-mat-unit">Ед. изм.</label><input type="text" id="new-mat-unit" autocomplete="off" placeholder="шт / м / м²"></div>
-        <div class="field"><label for="new-mat-price">Цена за ед., ₽</label><input type="number" id="new-mat-price" inputmode="decimal" min="0" step="1" value="0"></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label for="new-mat-stock">Наличие</label><input type="number" id="new-mat-stock" inputmode="decimal" min="0" step="0.01" value="0"></div>
-        <div class="field"><label for="new-mat-waste">Мусор, %</label><input type="number" id="new-mat-waste" inputmode="decimal" min="0" max="100" step="0.5" value="0"></div>
-      </div>
-      <button class="btn small" id="ops-add-mat-btn">Добавить материал</button>
-    </div>`;
-}
-function renderOpsCostPane() {
-  const usageMap = aggregateMaterialUsage();
-  const ops = opsData();
-  let totalStock = 0, totalRemainder = 0, totalUsage = 0, totalWaste = 0;
-  const rows = ops.materials.map(m => {
-    const st = matStats(m, usageMap);
-    totalStock += st.stockCost; totalRemainder += st.remainderCost; totalUsage += st.usageCost; totalWaste += st.wasteCost;
-    return `<div class="mat-card">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-        <div><b>${esc(m.name)}</b> <span class="ops-badge">${esc(m.unit)}</span></div>
-        <label style="font-size:11px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:6px;">Цена, ₽
-          <input type="number" inputmode="decimal" min="0" step="1" data-mat-id="${esc(m.id)}" data-mat-field="price" value="${esc(m.price)}" style="width:96px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;">
-        </label>
-      </div>
-      <div class="mat-calc">
-        Наличие: <b>${fmtQty(st.stock)} ${esc(m.unit)}</b> — <b>${fmtMoney(st.stockCost)}</b><br>
-        Расход по картам: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> — <b>${fmtMoney(st.usageCost)}</b><br>
-        Мусор: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> — <b>${fmtMoney(st.wasteCost)}</b><br>
-        Остаток: <b>${fmtQty(st.remainder)} ${esc(m.unit)}</b> — <b${st.remainderCost < 0 ? ' style="color:#b3261e;"' : ''}>${fmtMoney(st.remainderCost)}</b>
-      </div>
-    </div>`;
-  }).join('');
-  return `<div class="card"><h2>Стоимость материалов</h2><div class="hint" style="margin-bottom:10px;">Цены задаются владельцем; стоимость считается по наличию, расходу по картам раскроя, мусору и остатку.</div></div>
-    <div style="display:flex;flex-direction:column;gap:10px;">${rows}</div>
+  const table = `<div class="card mat-table-card"><div class="mat-table">
+    <div class="mat-head"><span>Материал</span><span>Наличие</span><span>Цена, ₽</span><span>Брак, %</span></div>
+    ${groupsHtml || '<div class="empty">Материалов нет.</div>'}
+  </div></div>`;
+  if (mode === 'stock') {
+    return `<div class="card"><h2>Наличие материалов</h2><div class="hint">Наличие, цена и брак — общие для обеих вкладок. Остаток считается по картам раскроя.</div></div>
+      ${table}
+      <div class="card" style="margin-top:10px;">
+        <h3 style="margin:0 0 8px;">Добавить материал</h3>
+        <div class="field"><label for="new-mat-name">Название</label><input type="text" id="new-mat-name" autocomplete="off" placeholder="Например, саморезы"></div>
+        <div class="field-row">
+          <div class="field"><label for="new-mat-unit">Ед. изм.</label><input type="text" id="new-mat-unit" autocomplete="off" placeholder="шт / м / м²"></div>
+          <div class="field"><label for="new-mat-price">Цена</label><input class="mat-input" type="number" id="new-mat-price" inputmode="decimal" min="0" step="1" value="0"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="new-mat-stock">Наличие</label><input class="mat-input" type="number" id="new-mat-stock" inputmode="decimal" min="0" step="0.01" value="0"></div>
+          <div class="field"><label for="new-mat-waste">Брак, %</label><input class="mat-input" type="number" id="new-mat-waste" inputmode="decimal" min="0" max="100" step="0.5" value="0"></div>
+        </div>
+        <button class="btn small" id="ops-add-mat-btn">Добавить материал</button>
+      </div>`;
+  }
+  return `<div class="card"><h2>Стоимость материалов</h2><div class="hint">Структура и поля те же, что в наличии. Стоимость считается по наличию, расходу, браку и остатку.</div></div>
+    ${table}
     <div class="mat-total" style="margin-top:10px;">
-      <div>Стоимость наличия: ${fmtMoney(totalStock)}</div>
-      <div>Расход по картам: ${fmtMoney(totalUsage)} · мусор: ${fmtMoney(totalWaste)}</div>
-      <div>Стоимость остатка: ${fmtMoney(totalRemainder)}</div>
+      <div>Стоимость наличия: ${fmtMoney(totals.stockCost)}</div>
+      <div>Расход по картам: ${fmtMoney(totals.usageCost)} · брак: ${fmtMoney(totals.wasteCost)}</div>
+      <div>Стоимость остатка: ${fmtMoney(totals.remainderCost)}</div>
     </div>`;
-}
-function renderOpsAccessPane() {
-  const all = Array.isArray(db.subdealerRequests) ? db.subdealerRequests : [];
-  const pending = all.filter(r => (r.status || 'pending') === 'pending');
-  const processed = all.filter(r => (r.status || 'pending') !== 'pending').slice(0, 30);
-  const pendingHtml = pending.length ? pending.map(subdealerRequestCard).join('') : '<div class="empty">Заявок на доступ пока нет.</div>';
-  const processedHtml = processed.length
-    ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--muted);">Обработанные заявки (${processed.length})</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">${processed.map(subdealerRequestCard).join('')}</div></details>`
-    : '';
-  return `<div class="card"><h2>Заявки на доступ</h2><div class="hint" style="margin-bottom:10px;">Заявки дилеров на подключение субдилеров. Обязательные поля: ФИО, телефон и e-mail. Видны владельцу и суперадмину.</div>
-    <div id="ops-access-requests" style="display:flex;flex-direction:column;gap:10px;">${pendingHtml}</div>
-    ${processedHtml}
-  </div>`;
 }
 function renderOps() {
   if (!currentUser || !isGlobalAdmin(currentUser)) return;
   const pane = $('ops-content');
   if (!pane) return;
+  if (!['team', 'stock', 'cost'].includes(opsTab)) opsTab = 'team';
   document.querySelectorAll('#ops-subtabs [data-ops-tab]').forEach(b => b.classList.toggle('active', b.dataset.opsTab === opsTab));
-  if (opsTab === 'stock') pane.innerHTML = renderOpsStockPane();
-  else if (opsTab === 'cost') pane.innerHTML = renderOpsCostPane();
-  else if (opsTab === 'access') pane.innerHTML = renderOpsAccessPane();
+  if (opsTab === 'stock') pane.innerHTML = renderMaterialsPane('stock');
+  else if (opsTab === 'cost') pane.innerHTML = renderMaterialsPane('cost');
   else pane.innerHTML = renderOpsTeam();
 }
 
