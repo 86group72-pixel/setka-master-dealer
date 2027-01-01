@@ -413,7 +413,7 @@
     <div class="card">
       <h3>Профиль</h3>
       <div class="swatches" id="profile-swatches"></div>
-      <div class="hint" id="profile-name" style="margin-top: 8px;"></div>
+      <div class="hint" id="profile-color-name" style="margin-top: 8px;"></div>
     </div>
     <div class="card" id="fabric-card">
       <h3>Цвет ткани</h3>
@@ -1171,7 +1171,7 @@ function orderFromRow(r) {
     userId: r.user_id,
     ownerId: r.owner_id || null,
     userName: r.user_name || '',
-    userEmail: r.user_email || '',
+    userEmail: '',
     userPhone: r.user_phone || '',
     userOrg: r.user_org || '',
     userRole: r.user_role || '',
@@ -2014,7 +2014,7 @@ function renderSwatches() {
     const active = idx === pi;
     return `<button type="button" class="swatch ${active ? 'active' : ''}" style="background:${item.swatch}" data-idx="${idx}" title="${item.name}" aria-label="${item.name}"></button>`;
   }).join('');
-  $('profile-name').textContent = `Цвет профиля: ${palette[pi].name}`;
+  $('profile-color-name').textContent = `Цвет профиля: ${palette[pi].name}`;
   document.querySelectorAll('#profile-swatches .swatch').forEach(btn => btn.addEventListener('click', () => {
     state.profileColorIdx = Number(btn.dataset.idx);
     renderSwatches();
@@ -2473,7 +2473,7 @@ function buildOrdersReportHtml(list, from, to) {
   const rows = list.map((o, i) => {
     const c = o.client || {};
     const items = (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} (${it.qty} шт)`).join('; ');
-    return `<tr><td>${i + 1}</td><td>${esc(o.num)}</td><td>${esc(fmtDateTime(o.createdAt))}</td><td>${esc(o.userName || o.userEmail || '')}</td><td>${esc(c.name || '')}${c.phone ? '<br>' + esc(c.phone) : ''}</td><td>${esc(items)}</td><td class="r">${fmtRub(o.total)}</td><td>${o.maxSent ? 'Отправлено' : 'Не отправлено'}</td></tr>`;
+    return `<tr><td>${i + 1}</td><td>${esc(o.num)}</td><td>${esc(fmtDateTime(o.createdAt))}</td><td>${esc(o.userName || '')}</td><td>${esc(c.name || '')}${c.phone ? '<br>' + esc(c.phone) : ''}</td><td>${esc(items)}</td><td class="r">${fmtRub(o.total)}</td><td>${o.maxSent ? 'Отправлено' : 'Не отправлено'}</td></tr>`;
   }).join('');
   const sum = list.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const period = (from || to) ? `Период: ${from ? fmtDate(from) : '—'} — ${to ? fmtDate(to) : '—'}` : 'Период: за всё время';
@@ -2491,7 +2491,7 @@ function buildAssemblyReportHtml(entries, from, to) {
   const doneQty = done.reduce((s, { item }) => s + (Number(item.qty) || 1), 0);
   const doneSum = done.reduce((s, { item }) => s + (Number(item.assemblyPrice) || 0) * (Number(item.qty) || 1), 0);
   const period = (from || to) ? `Период: ${from ? fmtDate(from) : '—'} — ${to ? fmtDate(to) : '—'}` : 'Период: за всё время';
-  const who = isAssembler(currentUser) ? 'Сборщик: ' + esc(currentUser.name || currentUser.email) + ' · ' : '';
+  const who = isAssembler(currentUser) ? 'Сборщик: ' + esc(currentUser.name || '') + ' · ' : '';
   return `${docHeaderHtml()}<h1>Отчёт по сборке</h1><div class="doc-sub">${who}${esc(period)} · Заданий: ${entries.length}</div><table class="doc-table"><thead><tr><th>№</th><th>Дата</th><th>Заказ</th><th>Изделие</th><th>Размер, мм</th><th>Кол-во</th><th>Статус</th><th class="r">Цена сборки, ₽</th><th class="r">Сумма, ₽</th></tr></thead><tbody>${rows || '<tr><td colspan="9">Заданий за период нет</td></tr>'}</tbody></table><p class="doc-note"><b>Собрано изделий: ${doneQty} шт · Начислено за сборку: ${fmtRub(doneSum)} ₽</b></p>`;
 }
 function downloadTextFile(name, text, mime) {
@@ -2537,11 +2537,11 @@ function downloadOrdersCsv() {
     return;
   }
   const list = reportOrders();
-  const head = ['Номер','Дата','Оформил','Email','Телефон','Клиент','Телефон клиента','Адрес','Комментарий','Состав','Сумма','Отправка'];
+  const head = ['Номер','Дата','Оформил','Телефон','Клиент','Телефон клиента','Адрес','Комментарий','Состав','Сумма','Отправка'];
   const lines = [head.map(q).join(';')];
   list.forEach(o => {
     const c = o.client || {};
-    lines.push([o.num, fmtDateTime(o.createdAt), o.userName || '', o.userEmail || '', o.userPhone || '', c.name || '', c.phone || '', c.address || '', c.comment || '', (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} ${it.qty}шт`).join('; '), Math.round(Number(o.total) || 0), o.maxSent ? 'Отправлено' : 'Не отправлено'].map(q).join(';'));
+    lines.push([o.num, fmtDateTime(o.createdAt), o.userName || '', o.userPhone || '', c.name || '', c.phone || '', c.address || '', c.comment || '', (o.items || []).map(it => `${it.catName} ${it.width}×${it.height} ${it.qty}шт`).join('; '), Math.round(Number(o.total) || 0), o.maxSent ? 'Отправлено' : 'Не отправлено'].map(q).join(';'));
   });
   downloadTextFile('Заказы-' + (from || 'начало') + '-' + (to || 'конец') + '.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
@@ -2970,8 +2970,8 @@ async function submitOrder() {
     num: nextOrderNum,
     userId: currentUser.id,
     ownerId: orderBranchOwnerId(currentUser),
-    userName: currentUser.name || currentUser.email,
-    userEmail: currentUser.email,
+    userName: String(currentUser.name || '').trim(),
+    userEmail: '',
     userPhone: currentUser.phone || '',
     userOrg: currentUser.org || '',
     userRole: currentUser.role,
@@ -3076,7 +3076,7 @@ function orderCardHtml(o, isOwner) {
   const sent = o.maxSent === true;
   const metaParts = [fmtDateTime(o.createdAt)];
   if (isOwner) {
-    metaParts.push(o.userName || o.userEmail || '');
+    metaParts.push(o.userName || '');
     if (o.userOrg) metaParts.push(o.userOrg);
     if (o.userRole) metaParts.push(ROLE_LABELS[o.userRole] || '');
   }
