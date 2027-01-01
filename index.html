@@ -3291,6 +3291,14 @@ function buildContractSnapshot(src, docUser) {
     savedAt: new Date().toISOString(),
   };
 }
+function contractHasMontage(items) {
+  return (items || []).some(it => Number(it.montage) > 0);
+}
+function contractOnlyRegularMesh(items) {
+  const list = items || [];
+  const regular = list.filter(isRegularMeshItem).length;
+  return regular > 0 && regular === list.length;
+}
 function buildContractHtml(src, docUser = currentUser, visuals = []) {
   if (src && src.docUser) docUser = src.docUser;
   const items = src.items || [];
@@ -3298,6 +3306,13 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   const regularMeshCount = items.filter(isRegularMeshItem).length;
   const hasRegularMesh = regularMeshCount > 0;
   const hasOtherItems = items.length > regularMeshCount;
+  const onlyRegularMesh = hasRegularMesh && !hasOtherItems;
+  const hasMontage = contractHasMontage(items);
+  const montageClause = onlyRegularMesh
+    ? ''
+    : (hasMontage
+      ? '<p>2.4. Стоимость изделий указана с монтажом и доставкой. Доставка и монтаж включены в стоимость изделий.</p>'
+      : '<p>2.4. Стоимость изделий указана без монтажа и доставки. Доставка и монтаж в стоимость изделий не включены (если иное не согласовано сторонами).</p>');
   const productionTerm = hasRegularMesh
     ? (hasOtherItems ? '1–2 рабочих дня для обычной сетки и 3–5 рабочих дней для остальных изделий' : '1–2 рабочих дня')
     : '3–5 рабочих дней';
@@ -3358,9 +3373,11 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     </div>
     <div class="doc-section"><h3>2. Цена и порядок расчётов</h3>
       <p>2.1. Общая стоимость изделий составляет <b>${fmtRub(total)} ₽</b>. Сумма прописью: (${esc(amountInWords(total))}).</p>
-      <p>2.2. Порядок оплаты: предоплата от 50% стоимости изделий. Оплата возможна наличными, переводом, по QR-коду.</p>
-      <p>2.3. В случае изготовления изделий по индивидуальным размерам Заказчика предоплата в размере 50% возврату не подлежит.</p>
-      <p>2.4. Доставка и монтаж в стоимость изделий не включены (если иное не согласовано сторонами).</p>
+      ${onlyRegularMesh
+        ? '<p>2.2. Оплата возможна наличными, переводом, по QR-коду.</p>'
+        : `<p>2.2. Порядок оплаты: предоплата от 50% стоимости изделий. Оплата возможна наличными, переводом, по QR-коду.</p>
+      <p>2.3. В случае изготовления изделий по индивидуальным размерам Заказчика предоплата в размере 50% возврату не подлежит.</p>`}
+      ${montageClause}
     </div>
     <div class="doc-section"><h3>3. Срок изготовления</h3>
       <p>3.1. Срок изготовления изделий — ${productionTerm} с момента подтверждения заказа и поступления оплаты.</p>
