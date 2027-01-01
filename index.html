@@ -1957,6 +1957,49 @@ function mosquitoBasePrice(area) {
 }
 
 /* ============ Расчёт ============ */
+const HANDLE_UNIT_PRICE_RUB = 80;
+const HANDLE_PRICE_RULES = {
+  setka_single: { markup: 3.2, waste: 0.06 },
+  setka_double: { markup: 3.2, waste: 0.06 },
+  partition_single: { markup: 3.3, waste: 0.06 },
+  partition_double: { markup: 3.3, waste: 0.05 },
+  mansarda: { markup: 3.0, waste: 0.05 },
+};
+function currentCutCalcItem() {
+  const c = currentCat();
+  const v = currentVariant();
+  const fc = c && Array.isArray(c.fabrics) && c.fabrics[state.fabricIdx] ? c.fabrics[state.fabricIdx] : null;
+  const profile = c && Array.isArray(c.profileColors) && c.profileColors.length
+    ? (c.profileColors[Math.min(state.profileColorIdx || 0, c.profileColors.length - 1)] || { name: 'Белый' })
+    : { name: 'Белый' };
+  return {
+    catId: state.cat,
+    variantName: v ? v.name : '',
+    details: '',
+    fabricName: fc ? fc.name : '',
+    directionName: currentDirectionLabel(),
+    directionValue: state.direction,
+    handleValue: hasHandleChoice() ? state.handle : '',
+    sashValue: hasHandleChoice() ? state.sash : '',
+    lowerThreshold: (state.cat === 'mesh' || state.cat === 'partition') && !!state.lowerThreshold,
+    width: state.width,
+    height: state.height,
+    profileColor: profile.name,
+  };
+}
+function handlePriceSurchargeForCurrent() {
+  if (!hasHandleChoice() || !state.handle || state.handle === 'none') return 0;
+  const cfg = mcConfigForItem(currentCutCalcItem());
+  if (!cfg) return 0;
+  const knob = mcKnobRow(cfg);
+  const qty = knob ? Number(knob.qty) || 0 : 0;
+  if (!qty) return 0;
+  const rule = HANDLE_PRICE_RULES[cfg.type];
+  if (!rule) return 0;
+  const cost = qty * HANDLE_UNIT_PRICE_RUB;
+  const waste = Math.ceil(cost * rule.waste);
+  return Math.round((cost + waste) * rule.markup * 1.15);
+}
 function getRetailPrice() {
   const c = currentCat();
   const v = currentVariant();
@@ -1992,6 +2035,7 @@ function getRetailPrice() {
     const baseDelta = state.variantIdx === 1 ? 50 : 100;
     result += Math.round((area <= 1 ? 1 : area) * baseDelta);
   }
+  result += handlePriceSurchargeForCurrent();
   return result;
 }
 async function loadCurrentPricebook() {
