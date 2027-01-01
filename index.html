@@ -855,6 +855,7 @@ const HANDLE_OPTIONS = [
   { value: 'none', label: 'Нет' },
   { value: 'front', label: 'С лицевой стороны' },
   { value: 'back', label: 'С обратной стороны' },
+  { value: 'both', label: 'С двух сторон' },
 ];
 const SASH_OPTIONS = [
   { value: 'none', label: 'Без выемки' },
@@ -2295,25 +2296,28 @@ function renderHandles() {
   if (!HANDLE_OPTIONS.some(o => o.value === state.handle)) state.handle = 'none';
   if (!SASH_OPTIONS.some(o => o.value === state.sash)) state.sash = 'none';
   if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
+  const handleBoth = state.handle === 'both';
+  if (handleBoth) state.sash = 'none';
   handleCard.hidden = false;
   sashCard.hidden = false;
   $('handle-chips').innerHTML = HANDLE_OPTIONS.map(o => {
-    const blocked = o.value !== 'none' && o.value === state.sash;
+    const blocked = o.value !== 'none' && o.value !== 'both' && o.value === state.sash;
     return `<button class="chip ${o.value === state.handle ? 'active' : ''}" data-handle="${o.value}" ${blocked ? 'disabled' : ''}>${o.label}</button>`;
   }).join('');
   $('sash-chips').innerHTML = SASH_OPTIONS.map(o => {
-    const blocked = o.value !== 'none' && o.value === state.handle;
+    const blocked = o.value !== 'none' && (o.value === state.handle || handleBoth);
     return `<button class="chip ${o.value === state.sash ? 'active' : ''}" data-sash="${o.value}" ${blocked ? 'disabled' : ''}>${o.label}</button>`;
   }).join('');
   $('handle-hint').textContent = state.handle === 'none'
     ? 'Ручка не выбрана.'
-    : `Ручка с ${state.handle === 'front' ? 'лицевой' : 'обратной'} стороны.`;
+    : (state.handle === 'both' ? 'Ручка с двух сторон.' : `Ручка с ${state.handle === 'front' ? 'лицевой' : 'обратной'} стороны.`);
   $('sash-hint').textContent = state.sash === 'none'
-    ? 'Створка без выемки.'
+    ? (handleBoth ? 'Створка без выемки — при ручке с двух сторон другие варианты недоступны.' : 'Створка без выемки.')
     : `Выемка с ${state.sash === 'front' ? 'лицевой' : 'обратной'} стороны.`;
   document.querySelectorAll('#handle-chips .chip').forEach(btn => btn.addEventListener('click', () => {
     if (btn.disabled) return;
     state.handle = btn.dataset.handle;
+    if (state.handle === 'both') state.sash = 'none';
     if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
     renderHandles();
     renderPrice();
@@ -2321,6 +2325,7 @@ function renderHandles() {
   }));
   document.querySelectorAll('#sash-chips .chip').forEach(btn => btn.addEventListener('click', () => {
     if (btn.disabled) return;
+    if (state.handle === 'both' && btn.dataset.sash !== 'none') return;
     state.sash = btn.dataset.sash;
     if (state.sash !== 'none' && state.sash === state.handle) state.handle = 'none';
     renderHandles();
@@ -2468,6 +2473,7 @@ function restoreDraft() {
   state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : 'none';
   state.sash = SASH_OPTIONS.some(o => o.value === d.sash) ? d.sash : 'none';
   if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
+  if (state.handle === 'both') state.sash = 'none';
   state.lowerThreshold = (state.cat === 'mesh' || state.cat === 'partition') && d.lowerThreshold === true;
   state.width = Number.isFinite(Number(d.width)) ? Number(d.width) : 0;
   state.height = Number.isFinite(Number(d.height)) ? Number(d.height) : 0;
@@ -2978,6 +2984,7 @@ function assemblyDirectionFromLabel(label, fallback) {
 function assemblyHandleValueFromItem(item) {
   if (item && item.handleValue && HANDLE_OPTIONS.some(o => o.value === item.handleValue)) return item.handleValue;
   const source = item.handleLabel || (String(item.details || '').match(/ручка:\s*([^·]+)/) || [])[1] || '';
+  if (/С\s+двух\s+сторон/i.test(source)) return 'both';
   if (/С\s+лицевой/i.test(source)) return 'front';
   if (/С\s+обратной/i.test(source)) return 'back';
   if (/Выемк/i.test(source) || /Ручк/i.test(source)) return 'none';
@@ -2996,6 +3003,7 @@ function assemblyHandleSashConfig(item) {
   const cfg = { handle: 'none' };
   if (handleVal === 'front') { cfg.handle = 'plastic'; cfg.handleSide = 'mount'; }
   else if (handleVal === 'back') { cfg.handle = 'plastic'; cfg.handleSide = 'opposite'; }
+  else if (handleVal === 'both' || handleVal === 'both_handles') { cfg.handle = 'plastic'; cfg.handleSide = 'both'; }
   if (sashVal === 'front') cfg.holeType = 'fromTheSideOfTheMount';
   else if (sashVal === 'back') cfg.holeType = 'fromTheOppositeSideOfTheMount';
   return cfg;
