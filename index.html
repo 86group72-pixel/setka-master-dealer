@@ -475,7 +475,7 @@
       <div class="btn-row" style="margin-top:10px;">
         <button class="btn" id="send-order-btn">Отправить заказ</button>
       </div>
-      <div class="hint" id="cart-hint" style="margin-top:8px;">Цены указаны с монтажом и установкой. «Сформировать КП» и «Сформировать договор» откроют печатную форму. «Отправить заказ» отправит заказ владельцу.</div>
+      <div class="hint" id="cart-hint" style="margin-top:8px;">Цены указаны без монтажа и доставки, если не согласовано иное. «Сформировать договор» откроет печатную форму. «Отправить заказ» отправит заказ владельцу.</div>
       <button class="btn danger small" id="clear-cart-btn" style="margin-top:12px;">Очистить корзину</button>
     </div>
   </section>
@@ -941,6 +941,13 @@ function isMansardMeshVariant() { return state.cat === 'mansard' && state.varian
 function isGlobalAdmin(user) { return !!user && (user.role === 'superadmin' || user.role === 'superowner'); }
 function isAdmin(user) { return !!user && (isGlobalAdmin(user) || user.role === 'owner'); }
 function isAssembler(user) { return !!user && user.role === 'assembler'; }
+function canMakeKp(user) { return !!user && ['superadmin', 'superowner', 'owner', 'dealer'].includes(user.role); }
+function isRegularMeshItem(item) {
+  if (!item) return false;
+  const cat = String(item.catId || '').toLowerCase();
+  const name = String(item.catName || '').toLowerCase();
+  return cat === 'mosquito' || name.includes('рамочная') || name === 'сетка';
+}
 function canSeeAssembly(user) { return !!user && (isAdmin(user) || isAssembler(user)); }
 function canUseCuttingMap(user) { return !!user && (isAdmin(user) || isAssembler(user)); }
 function canDownloadCuttingPdf(user) { return isGlobalAdmin(user); }
@@ -2903,6 +2910,11 @@ function renderCart() {
   if (document.activeElement !== $('client-address')) $('client-address').value = cl.address;
   if (document.activeElement !== $('client-comment')) $('client-comment').value = cl.comment;
   const empty = !cart.length;
+  const kpAllowed = canMakeKp(currentUser);
+  const kpBtn = $('make-kp-btn');
+  if (kpBtn) kpBtn.hidden = !kpAllowed;
+  const cartHint = $('cart-hint');
+  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.';
   ['make-kp-btn', 'make-contract-btn', 'send-order-btn', 'clear-cart-btn'].forEach(id => { $(id).disabled = empty; });
 }
 
@@ -3105,8 +3117,8 @@ function orderCardHtml(o, isOwner) {
     <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
     <div class="order-actions">
       <span class="send-status ${sent ? 'sent' : 'unsent'}">${sent ? 'Отправлено' : 'Не отправлено'}</span>
-      ${!isAssembler(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>
-      <button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор № ${esc(o.num)}</button>` : ''}
+      ${canMakeKp(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>` : ''}
+      ${!isAssembler(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="contract" data-id="${esc(o.id)}">Договор № ${esc(o.num)}</button>` : ''}
       ${canUseCuttingMap(currentUser) ? `<button class="btn small secondary" data-act="cutmap" data-id="${esc(o.id)}">Карта раскроя</button>` : ''}
       ${!sent ? `<button class="btn small secondary" data-act="resend" data-id="${esc(o.id)}">Отправить снова</button>` : ''}
       ${isOwner && SHOW_ORDER_STATUSES ? `<button class="btn small" data-act="next" data-id="${esc(o.id)}">${status === 'new' ? '→ В работу' : (status === 'work' ? '→ Готов' : 'Готово ✓')}</button>` : ''}
@@ -3243,7 +3255,7 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
       <tfoot><tr class="doc-total-row"><td colspan="5" class="r">Итого</td><td class="r">${fmtRub(total)}</td></tr></tfoot>
     </table>
     ${visualsHtml ? `<div class="kp-visuals"><div class="kp-visuals-title">Внешний вид изделий</div>${visualsHtml}</div>` : ''}
-    <div class="doc-note">Срок действия предложения — 14 дней. Стоимость указана с монтажом и установкой. Доставка не включена в стоимость, если не согласовано иное.</div>
+    <div class="doc-note">Срок действия предложения — 14 дней. Стоимость не включает монтаж и доставку, если не согласовано иное.</div>
     <div class="doc-fine">Настоящее коммерческое предложение не является публичной офертой.</div>
   </div>`;
 }
@@ -3275,7 +3287,12 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   if (src && src.docUser) docUser = src.docUser;
   const items = src.items || [];
   const total = src.total != null ? src.total : cartTotal(items);
-  const hasMontage = items.some(it => Number(it.montage) > 0);
+  const regularMeshCount = items.filter(isRegularMeshItem).length;
+  const hasRegularMesh = regularMeshCount > 0;
+  const hasOtherItems = items.length > regularMeshCount;
+  const productionTerm = hasRegularMesh
+    ? (hasOtherItems ? '1–2 рабочих дня для обычной сетки и 3–5 рабочих дней для остальных изделий' : '1–2 рабочих дня')
+    : '3–5 рабочих дней';
   const client = src.client || {};
   const isDealerDoc = !!(docUser && docUser.role === 'dealer');
   const c = (src && src.requisites) || requisitesForUser(docUser);
@@ -3334,17 +3351,18 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     <div class="doc-section"><h3>2. Цена и порядок расчётов</h3>
       <p>2.1. Общая стоимость изделий составляет <b>${fmtRub(total)} ₽</b>. Сумма прописью: (${esc(amountInWords(total))}).</p>
       <p>2.2. Порядок оплаты: предоплата от 50% стоимости изделий. Оплата возможна наличными, переводом, по QR-коду.</p>
-      <p>2.3. ${hasMontage ? 'Доставка и монтаж включены в стоимость изделий.' : 'Доставка и монтаж в стоимость изделий не входят (если иное не согласовано сторонами).'}</p>
+      <p>2.3. В случае изготовления изделий по индивидуальным размерам Заказчика предоплата в размере 50% возврату не подлежит.</p>
+      <p>2.4. Доставка и монтаж в стоимость изделий не включены (если иное не согласовано сторонами).</p>
     </div>
     <div class="doc-section"><h3>3. Срок изготовления</h3>
-      <p>3.1. Срок изготовления изделий — 1–2 рабочих дня (перегородки гофре — 5–7 рабочих дней) с момента подтверждения заказа и поступления оплаты.</p>
+      <p>3.1. Срок изготовления изделий — ${productionTerm} с момента подтверждения заказа и поступления оплаты.</p>
     </div>
     <div class="doc-section"><h3>4. Гарантия</h3>
       <p>4.1. Гарантийный срок на изделия — 1 год с момента передачи. Гарантия не распространяется на механические повреждения после передачи, нарушение инструкции по сборке и эксплуатации, самостоятельную переделку или подрезку изделий.</p>
     </div>
     <div class="doc-section"><h3>5. Права и обязанности сторон</h3>
-      <p>5.1. Заказчик отвечает за правильность сообщённых размеров. После запуска изделий в производство изменение размеров и цветов не допускается.</p>
-      <p>5.2. Изделия надлежащего качества, изготовленные по индивидуально-определённым размерам Заказчика, возврату и обмену не подлежат, кроме случаев, предусмотренных законодательством РФ.</p>
+      <p>5.1. В случае самостоятельного замера Заказчик отвечает за правильность сообщённых размеров. При выезде замерщика Исполнителя полная ответственность за правильность снятых размеров лежит на компании «СеткаМастер». После запуска изделий в производство изменение размеров и цветов не допускается.</p>
+      <p>5.2. Изделия надлежащего качества, изготовленные по индивидуально-определённым размерам Заказчика, возврату и обмену не подлежат, кроме случаев, предусмотренных законодательством РФ. В случае сообщения Заказчиком неверных размеров их изменение не допускается, предоплата возврату не подлежит.</p>
       <p>5.3. Споры разрешаются путём переговоров; при недостижении согласия — в порядке, установленном законодательством РФ.</p>
     </div>
     <div class="doc-section"><h3>6. Прочие условия</h3>
@@ -3449,6 +3467,10 @@ async function buildKpVisuals(items) {
 }
 async function openDocForSource(kind, src) {
   if (isAssembler(currentUser)) return;
+  if (kind === 'kp' && !canMakeKp(currentUser)) {
+    toast('Формирование КП недоступно для вашей роли');
+    return;
+  }
   const docUser = src.userId ? (db.users.find(u => u.id === src.userId) || currentUser) : currentUser;
   if (kind === 'contract') {
     let csrc = null;
@@ -3508,6 +3530,10 @@ async function openDocForSource(kind, src) {
 }
 async function showCartDoc(kind) {
   if (isAssembler(currentUser)) return;
+  if (kind === 'kp' && !canMakeKp(currentUser)) {
+    toast('Формирование КП недоступно для вашей роли');
+    return;
+  }
   const items = getCart();
   if (!items.length) return;
   if (kpDocBusy) return;
