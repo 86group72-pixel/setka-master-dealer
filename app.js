@@ -4671,6 +4671,8 @@ async function logout() {
 /* ============ Прочее: зарплата команды, материалы, заявки ============ */
 let opsTab = 'team';
 let wageCalcOpen = false;
+let matStockOpen = false;
+let matCostOpen = false;
 const MATERIAL_GROUPS = [
   { id: 'profile', title: 'Профиль:', keys: ['profile_frame', 'profile_sash', 'profile_insert'] },
   { id: 'canvas', title: 'Полотно:', keys: ['mesh', 'mesh_plisse', 'fabric_50', 'fabric_blackout'] },
@@ -5389,8 +5391,20 @@ function renderMaterialsPane(mode) {
     <div class="mat-head"><span>Материал</span><span>Наличие</span><span>Цена, ₽</span><span>Брак, %</span></div>
     ${groupsHtml || '<div class="empty">Материалов нет.</div>'}
   </div></div>`;
+  const open = mode === 'stock' ? matStockOpen : matCostOpen;
+  const title = mode === 'stock' ? 'Наличие материалов' : 'Стоимость материалов';
+  const hint = mode === 'stock'
+    ? 'Наличие, цена и брак — общие для обеих вкладок. Остаток считается по картам раскроя.'
+    : 'Структура и поля те же, что в наличии. Стоимость считается по наличию, расходу, браку и остатку.';
+  const headCard = `<div class="card">
+    <button type="button" class="wage-calc-toggle" data-mats-toggle="${mode}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="mats-body-${mode}">
+      <span>${title}</span><span class="wage-calc-arrow">${open ? '▴' : '▾'}</span>
+    </button>
+    <div class="hint" style="margin:6px 0 0;">${hint}</div>
+  </div>`;
   if (mode === 'stock') {
-    return `<div class="card"><h2>Наличие материалов</h2><div class="hint">Наличие, цена и брак — общие для обеих вкладок. Остаток считается по картам раскроя.</div></div>
+    return `${headCard}
+      <div class="mats-collapse" id="mats-body-stock"${matStockOpen ? '' : ' hidden'}>
       ${table}
       <div class="card" style="margin-top:10px;">
         <h3 style="margin:0 0 8px;">Добавить материал</h3>
@@ -5404,14 +5418,17 @@ function renderMaterialsPane(mode) {
           <div class="field"><label for="new-mat-waste">Брак, %</label><input class="mat-input" type="number" id="new-mat-waste" inputmode="decimal" min="0" max="100" step="0.5" value="0"></div>
         </div>
         <button class="btn small" id="ops-add-mat-btn">Добавить материал</button>
+      </div>
       </div>`;
   }
-  return `<div class="card"><h2>Стоимость материалов</h2><div class="hint">Структура и поля те же, что в наличии. Стоимость считается по наличию, расходу, браку и остатку.</div></div>
+  return `${headCard}
+    <div class="mats-collapse" id="mats-body-cost"${matCostOpen ? '' : ' hidden'}>
     ${table}
     <div class="mat-total" style="margin-top:10px;">
       <div>Стоимость наличия: ${fmtMoney(totals.stockCost)}</div>
       <div>Расход по картам: ${fmtMoney(totals.usageCost)} · брак: ${fmtMoney(totals.wasteCost)}</div>
       <div>Стоимость остатка: ${fmtMoney(totals.remainderCost)}</div>
+    </div>
     </div>`;
 }
 function renderOps() {
@@ -5428,7 +5445,7 @@ function renderOps() {
 /* ============ Навигация ============ */
 function switchTab(tabId) {
   if (!currentUser) return;
-  if (tabId !== 'ops') wageCalcOpen = false;
+  if (tabId !== 'ops') { wageCalcOpen = false; matStockOpen = false; matCostOpen = false; }
   if (isAssembler(currentUser) && ['config', 'cart', 'users'].includes(tabId)) tabId = 'orders';
   if (tabId === 'users' && !isAdmin(currentUser)) return;
   if (tabId === 'ops' && !isGlobalAdmin(currentUser)) return;
@@ -5625,6 +5642,8 @@ function bindApp() {
     const b = e.target.closest('button[data-ops-tab]');
     if (!b) return;
     opsTab = b.dataset.opsTab;
+    matStockOpen = false;
+    matCostOpen = false;
     renderOps();
   });
   const opsContent = $('ops-content');
@@ -5657,6 +5676,13 @@ function bindApp() {
       saveOpsData().then(() => renderOps());
     });
     opsContent.addEventListener('click', e => {
+      const matsToggle = e.target.closest('[data-mats-toggle]');
+      if (matsToggle) {
+        if (matsToggle.dataset.matsToggle === 'stock') matStockOpen = !matStockOpen;
+        else if (matsToggle.dataset.matsToggle === 'cost') matCostOpen = !matCostOpen;
+        renderOps();
+        return;
+      }
       const wageToggle = e.target.closest('[data-wage-calc-toggle]');
       if (wageToggle) {
         wageCalcOpen = !wageCalcOpen;
