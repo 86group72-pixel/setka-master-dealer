@@ -590,14 +590,14 @@
       <div class="field"><label for="subdealer-email">E-mail</label><input type="email" id="subdealer-email" autocomplete="off"></div>
       <div class="field"><label for="subdealer-phone">Телефон</label><input type="tel" id="subdealer-phone" autocomplete="off" inputmode="tel" placeholder="+7 (___) ___-__-__"></div>
       <div class="field"><label for="subdealer-org">Организация (необязательно)</label><input type="text" id="subdealer-org" autocomplete="off"></div>
-      <div class="field"><label for="subdealer-markup">Наценка, %</label><input type="number" id="subdealer-markup" inputmode="decimal" step="0.5" min="0" max="1000" placeholder="0"><div class="hint">На этот процент цены для субдилера выше цены дилера (наши цены со скидкой 30%). Разница начисляется вам бонусом после статуса «Готов».</div></div>
+      <div class="field"><label for="subdealer-markup">Наценка, %</label><input type="number" id="subdealer-markup" inputmode="decimal" step="0.5" min="0" max="15" placeholder="0"><div class="hint">На этот процент цены для субдилера выше цены дилера (наши цены со скидкой 30%). Максимум — 15%. Разница начисляется вам бонусом после статуса «Готов».</div></div>
       <div class="error" id="subdealer-error"></div>
       <button class="btn small" id="subdealer-submit-btn">Готово</button>
     </div>
     <div id="subdealer-requests"></div>
     <div class="card" id="my-subdealers-card" hidden>
       <h2>Мои субдилеры</h2>
-      <div class="hint" style="margin-bottom:10px;">Наценка — процент, на который цены для субдилера выше цены дилера (наши цены со скидкой 30%). Разница начисляется вам бонусом после статуса «Готов».</div>
+      <div class="hint" style="margin-bottom:10px;">Наценка — процент, на который цены для субдилера выше цены дилера (наши цены со скидкой 30%). Максимум — 15%. Разница начисляется вам бонусом после статуса «Готов».</div>
       <div id="my-subdealers" style="display:flex; flex-direction:column; gap:10px;"></div>
     </div>
   </section>
@@ -906,6 +906,7 @@ const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
 const PARTNER_ROLE_ENABLED = false;
 const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', subdealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
 const DEALER_DISCOUNT_PCT = 30;
+const SUBDEALER_MAX_MARKUP = 15;
 const SHOW_ORDER_STATUSES = true;
 const PUSH_VAPID_PUBLIC_KEY = 'BKA-BVDvMTunsbSl0WH7MCjBKUgDJFSKIoZPsvgFCMSrKa1DYQnWmIiBGGrDK3CW_w4757BgKahCaTpyepOYS4E';
 const ORDER_DELETE_WINDOW_MS = 60 * 60 * 1000;
@@ -2064,7 +2065,7 @@ function markupSourceForUser(user) {
 }
 function effectiveMarkupForUser(user) {
   if (user && user.role === 'subdealer') {
-    return (Number(user.markup) || 0) + (Number(user.bonusRate) || 0);
+    return (Number(user.markup) || 0) + Math.min(SUBDEALER_MAX_MARKUP, Number(user.bonusRate) || 0);
   }
   const src = markupSourceForUser(user);
   return src ? (Number(src.markup) || 0) : 0;
@@ -2081,7 +2082,7 @@ function pendingBonusForDealer(dealerId) {
     if (o.bonusCredited || !o.dealerId || o.dealerId !== dealerId) return sum;
     const sub = (db.users || []).find(u => u.id === o.userId);
     if (!sub || sub.role !== 'subdealer') return sum;
-    const rate = Number(sub.bonusRate) || 0;
+    const rate = Math.min(SUBDEALER_MAX_MARKUP, Number(sub.bonusRate) || 0);
     if (rate <= 0) return sum;
     const items = Array.isArray(o.items) ? o.items : [];
     if (!items.length) return sum;
@@ -2120,7 +2121,7 @@ function orderBonusInfo(order) {
   const dealer = bonusDealerForOrder(order);
   if (!dealer) return null;
   const sub = (db.users || []).find(u => u.id === order.userId) || null;
-  const rate = sub && sub.role === 'subdealer' ? (Number(sub.bonusRate) || 0) : 0;
+  const rate = sub && sub.role === 'subdealer' ? Math.min(SUBDEALER_MAX_MARKUP, Number(sub.bonusRate) || 0) : 0;
   const items = Array.isArray(order.items) ? order.items : [];
   const complete = effectiveOrderStatus(order) === 'done' && items.length > 0 && items.every(it => (it.assemblyStatus || 'pending') === 'done');
   if (!complete || rate <= 0) return null;
@@ -4517,7 +4518,7 @@ function renderSubdealerRequests() {
         <div class="meta" style="font-size:12px;color:var(--muted);margin-top:3px;">${esc([u.email, u.phone].filter(Boolean).join(' · '))}</div>
       </div>
       <div class="user-actions" style="display:flex; align-items:center; gap:6px;">
-        <input type="number" inputmode="decimal" step="0.5" min="0" max="1000" data-subrate-input="${esc(u.id)}" value="${Number(u.bonusRate) || 0}" style="width:84px; padding:6px 8px; border:1px solid var(--border); border-radius:8px;">
+        <input type="number" inputmode="decimal" step="0.5" min="0" max="15" data-subrate-input="${esc(u.id)}" value="${Math.min(SUBDEALER_MAX_MARKUP, Number(u.bonusRate) || 0)}" style="width:84px; padding:6px 8px; border:1px solid var(--border); border-radius:8px;">
         <span style="font-size:13px;">% наценка</span>
         <button class="btn small" data-subrate-save="${esc(u.id)}">Сохранить</button>
       </div>
@@ -4534,7 +4535,7 @@ async function saveSubdealerRate(userId) {
   if (!isDealer(currentUser)) return;
   const input = document.querySelector(`[data-subrate-input="${userId}"]`);
   const rate = Number(input && input.value) || 0;
-  if (!Number.isFinite(rate) || rate < 0 || rate > 1000) { toast('Укажите корректную наценку (0–1000 %)'); return; }
+  if (!Number.isFinite(rate) || rate < 0 || rate > SUBDEALER_MAX_MARKUP) { toast('Укажите корректную наценку (0–' + SUBDEALER_MAX_MARKUP + ' %)'); return; }
   try {
     await sbRpc('set_subdealer_bonus_rate', { p_user_id: userId, p_rate: rate });
   } catch (e) {
@@ -4560,7 +4561,7 @@ async function submitSubdealerRequest() {
   if (!name) return showAuthError('subdealer-error', 'Укажите ФИО.');
   if (!isValidPhoneRu(phone)) return showAuthError('subdealer-error', 'Укажите телефон в формате +7 (___) ___-__-__.');
   if (!isEmail(email)) return showAuthError('subdealer-error', 'Укажите корректный e-mail.');
-  if (!Number.isFinite(markup) || markup < 0 || markup > 1000) return showAuthError('subdealer-error', 'Укажите корректную наценку (0–1000 %).');
+  if (!Number.isFinite(markup) || markup < 0 || markup > SUBDEALER_MAX_MARKUP) return showAuthError('subdealer-error', 'Укажите корректную наценку (0–' + SUBDEALER_MAX_MARKUP + ' %).');
   if (findUserByEmail(email)) return showAuthError('subdealer-error', 'Пользователь с таким e-mail уже существует.');
   let req = null;
   try {
