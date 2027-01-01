@@ -523,6 +523,7 @@
           <option value="dealer">Дилер</option>
           <option value="measurer">Замерщик</option>
           <option value="installer">Монтажник</option>
+          <option value="measurer_installer">Замерщик/Монтажник</option>
           <option value="assembler">Сборщик</option>
         </select>
       </div>
@@ -815,7 +816,7 @@ let notifReconnectTimer = null;
 let notifHeartbeatTimer = null;
 let notifRef = 0;
 const MAX_ORDER_URL = 'https://functions.yandexcloud.net/d4eg2g27vsisnmq99boh';
-const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', assembler: 'Сборщик' };
+const ROLE_LABELS = { superadmin: 'Суперадмин', superowner: 'Владелец', owner: 'Партнёр', dealer: 'Дилер', measurer: 'Замерщик', installer: 'Монтажник', measurer_installer: 'Замерщик/Монтажник', assembler: 'Сборщик' };
 const SHOW_ORDER_STATUSES = true;
 const PUSH_VAPID_PUBLIC_KEY = 'BKA-BVDvMTunsbSl0WH7MCjBKUgDJFSKIoZPsvgFCMSrKa1DYQnWmIiBGGrDK3CW_w4757BgKahCaTpyepOYS4E';
 const ORDER_DELETE_WINDOW_MS = 60 * 60 * 1000;
@@ -2759,7 +2760,8 @@ function assemblyCutConfigForItem(item) {
     return { ...base, type: isDouble ? 'partition_double' : 'partition_single', openingDirection: dir, lowerThreshold: !!item.lowerThreshold, ...handleCfg };
   }
   if (cat === 'mansard') {
-    return { ...base, type: 'mansarda', openingDirection: 'mansarda', ...handleCfg };
+    const combined = /2\s*в\s*1|2в1/i.test(variantName);
+    return { ...base, type: 'mansarda', openingDirection: 'mansarda', combined, ...handleCfg };
   }
   return null;
 }
@@ -2770,13 +2772,17 @@ function assemblyAreaM2ForConfig(cfg) {
 function assemblyRatePerM2ForConfig(cfg) {
   const t = cfg.type;
   if (t === 'shutters_uyut_50' || t === 'shutters_uyut_blackout') return 250;
-  if (cfg.openingDirection === 'center') return cfg.lowerThreshold ? 550 : 520;
-  if (cfg.openingDirection === 'mansarda') return 520;
-  return cfg.lowerThreshold ? 500 : 400;
+  if (t === 'mansarda' || cfg.openingDirection === 'mansarda') return cfg.combined ? 400 : 300;
+  const isDouble = t === 'setka_double' || t === 'partition_double' || cfg.openingDirection === 'center';
+  if (isDouble) return cfg.lowerThreshold ? 500 : 400;
+  return cfg.lowerThreshold ? 400 : 300;
 }
 function assemblyWageForItem(item) {
-  const cfg = item && item.cutConfig ? item.cutConfig : assemblyCutConfigForItem(item);
+  let cfg = item && item.cutConfig ? item.cutConfig : assemblyCutConfigForItem(item);
   if (!cfg) return 0;
+  if (cfg.type === 'mansarda' && cfg.combined == null) {
+    cfg = { ...cfg, combined: /2\s*в\s*1|2в1/i.test(String(item && item.variantName || '')) };
+  }
   return Math.round(assemblyAreaM2ForConfig(cfg) * assemblyRatePerM2ForConfig(cfg));
 }
 function makeCartItem() {
@@ -3905,7 +3911,7 @@ function renderUsers() {
   fillUserRoleOptions();
   const el = $('users-list');
   if (!el) return;
-  const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, measurer: 4, installer: 5, assembler: 6 };
+  const roleOrder = { superadmin: 0, superowner: 1, owner: 2, dealer: 3, measurer: 4, installer: 5, measurer_installer: 6, assembler: 7 };
   const users = visibleUsersFor(currentUser).sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
   el.innerHTML = users.map(u => {
     const branch = (u.role === 'owner' || isGlobalAdmin(u)) ? '' : findOwnerName(u);
@@ -3984,7 +3990,7 @@ function fillUserRoleOptions() {
   const sel = $('new-user-role');
   if (!sel) return;
   const global = isGlobalAdmin(currentUser);
-  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'assembler'] : ['measurer', 'installer', 'assembler'];
+  const allowed = global ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
   const prev = sel.value;
   const roles = allowed.filter(r => !((r === 'superadmin' || r === 'superowner') && db.users.some(u => u.role === r)));
   sel.innerHTML = roles.map(r => `<option value="${r}">${ROLE_LABELS[r] || r}</option>`).join('');
@@ -4008,7 +4014,7 @@ async function createUserFromForm() {
   if (!isEmail(email)) return showAuthError('new-user-error', 'Укажите корректный e-mail.');
   if (findUserByEmail(email)) return showAuthError('new-user-error', 'Пользователь с таким e-mail уже существует.');
   if (pass.length < 6) return showAuthError('new-user-error', 'Пароль — не менее 6 символов.');
-  const allowed = isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'assembler'] : ['measurer', 'installer', 'assembler'];
+  const allowed = isGlobalAdmin(currentUser) ? ['superadmin', 'superowner', 'owner', 'dealer', 'measurer', 'installer', 'measurer_installer', 'assembler'] : ['measurer', 'installer', 'measurer_installer', 'assembler'];
   if (!allowed.includes(role)) return showAuthError('new-user-error', 'Выберите роль.');
   if ((role === 'superadmin' || role === 'superowner') && db.users.some(u => u.role === role)) return showAuthError('new-user-error', 'Пользователь с этой ролью уже существует.');
   let created;
@@ -4089,7 +4095,7 @@ function renderProfile() {
   if (phoneField) phoneField.hidden = isDealer;
   if (orgField) orgField.hidden = isDealer;
   const canEditCompany = isGlobal;
-  $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer';
+  $('markup-card').hidden = u.role === 'measurer' || isAsm || u.role === 'installer' || u.role === 'measurer_installer';
   $('profile-markup').value = Number(u.markup) || 0;
   $('owner-company-card').hidden = !canEditCompany;
   $('partner-company-card').hidden = !isPartner;
@@ -4176,7 +4182,7 @@ async function saveContactCard(kind) {
   toast(isPartner ? 'Реквизиты партнёра сохранены' : 'Данные сохранены');
 }
 async function saveMarkup() {
-  if (!currentUser || ['measurer','installer','assembler'].includes(currentUser.role)) return;
+  if (!currentUser || ['measurer','installer','measurer_installer','assembler'].includes(currentUser.role)) return;
   const markup = Number($('profile-markup').value) || 0;
   try {
     await sbRpc('update_my_markup', { p_markup: markup });
