@@ -740,7 +740,6 @@ const DIRECTION_SETS = {
     { value: 'left', label: '← Влево' },
     { value: 'right', label: '→ Вправо' },
     { value: 'up', label: '↑ Вверх' },
-    { value: 'down', label: '↓ Вниз' },
   ],
   center: [{ value: 'center', label: '↔ От центра' }],
   curtainUp: [{ value: 'up', label: '↕ Вверх и вниз' }],
@@ -1845,14 +1844,14 @@ function getRetailPrice() {
     const mat = c.fabrics[state.fabricIdx];
     const std = mat.slot === 0;
     if (state.variantIdx === 1) slot = std ? 1 : 3;
-    else if (state.direction === 'up' || state.direction === 'down') slot = std ? 4 : 5;
+    else if (state.direction === 'up') slot = std ? 4 : 5;
     else slot = std ? 0 : 2;
   } else if (c.id === 'curtain') {
     if (state.variantIdx === 0) slot = 0;
     else slot = state.fabricColor === 'Синий' ? 2 : 1;
   } else if (c.id === 'partition') {
     if (state.variantIdx === 1) slot = 1;
-    else slot = (state.direction === 'up' || state.direction === 'down') ? 2 : 0;
+    else slot = state.direction === 'up' ? 2 : 0;
   } else if (c.id === 'mansard') {
     slot = v.slot;
   }
@@ -2239,7 +2238,7 @@ function restoreDraft() {
   const pal = currentCat().profileColors || [];
   state.profileColorIdx = Math.max(0, Math.min(Number(d.profileColorIdx) || 0, Math.max(0, pal.length - 1)));
   state.fabricColor = d.fabricColor || 'Белый';
-  state.direction = d.direction || 'left';
+  state.direction = d.direction === 'down' ? 'up' : (d.direction || 'left');
   state.handle = HANDLE_OPTIONS.some(o => o.value === d.handle) ? d.handle : 'none';
   state.sash = SASH_OPTIONS.some(o => o.value === d.sash) ? d.sash : 'none';
   if (state.handle !== 'none' && state.handle === state.sash) state.sash = 'none';
@@ -2599,7 +2598,7 @@ function visualForCurrent() {
   else if (c.id === 'partition') matIndex = Math.max(0, (FABRIC_COLORS_BY_CAT.partition || []).indexOf(state.fabricColor));
   else if (c.id === 'mansard') matIndex = state.variantIdx;
   if (c.id === 'mesh' || c.id === 'partition') {
-    const vertical = state.variantIdx === 0 && (state.direction === 'up' || state.direction === 'down');
+    const vertical = state.variantIdx === 0 && state.direction === 'up';
     optIndex = vertical ? 2 : state.variantIdx;
   }
   const profile = c.profileColors[Math.min(state.profileColorIdx || 0, c.profileColors.length - 1)] || { name: 'Белый' };
@@ -2665,7 +2664,7 @@ function visualForItem(it) {
     else if (/Снизу-вверх/i.test(dirText)) dir = 'mansarda';
     else if (/Вверх\s+и\s+вниз/i.test(dirText)) dir = 'up';
     else if (/Вверх/i.test(dirText)) dir = 'up';
-    else if (/Вниз/i.test(dirText)) dir = 'down';
+    else if (/Вниз/i.test(dirText)) dir = 'up';
     else if (/От\s+центра/i.test(dirText)) dir = 'center';
     else if (/Вправо/i.test(dirText)) dir = 'right';
     else if (/Влево/i.test(dirText)) dir = 'left';
@@ -2680,7 +2679,7 @@ function visualForItem(it) {
     else if (/Ручки\s+с\s+двух\s+сторон/i.test(handleMatch) || /ручка:\s*С\s+обратной/i.test(handleMatch)) handle = 'both_handles';
   }
   if ((cat === 'mesh' || cat === 'partition') && !variant.includes('Двухстворчатая')) {
-    optIndex = (dir === 'up' || dir === 'down') ? 2 : 0;
+    optIndex = dir === 'up' ? 2 : 0;
   } else if (cat === 'mesh' || cat === 'partition') {
     optIndex = 1;
   }
@@ -2709,7 +2708,7 @@ function assemblyDirectionFromLabel(label, fallback) {
   if (s.includes('Снизу-вверх')) return 'mansarda';
   if (s.includes('Сверху вниз')) return 'up';
   if (s.includes('Вверх и вниз')) return 'up';
-  if (s.includes('Вниз')) return 'down';
+  if (s.includes('Вниз')) return 'up';
   if (s.includes('Вверх')) return 'up';
   return fallback || 'left';
 }
