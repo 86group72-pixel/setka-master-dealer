@@ -490,7 +490,7 @@
       <h2>Корзина</h2>
       <div class="stat-row">
         <div class="stat"><div class="num" id="cart-count">0</div><div class="label">изделий</div></div>
-        <div class="stat"><div class="num" id="cart-total">0 ₽</div><div class="label">итого</div></div>
+        <div class="stat"><div class="num" id="cart-total">0 ₽</div><div class="label" id="cart-total-label">итого</div></div>
       </div>
     </div>
 
@@ -663,15 +663,6 @@
       <div class="field"><label for="partner-phone">Телефон</label><input type="tel" id="partner-phone" autocomplete="off"></div>
       <div class="field"><label for="partner-address">Адрес</label><input type="text" id="partner-address" autocomplete="off"></div>
       <button class="btn small" id="save-partner-btn">Сохранить реквизиты</button>
-    </div>
-
-    <div class="card" id="dealer-company-card" hidden>
-      <h2>Мои данные</h2>
-      <div class="hint" style="margin-bottom:10px;">ФИО и телефон меняет только Владелец или Суперадмин. Вы можете изменить адрес.</div>
-      <div class="field"><label for="dealer-name">ФИО</label><input type="text" id="dealer-name" autocomplete="off"></div>
-      <div class="field"><label for="dealer-phone">Телефон</label><input type="tel" id="dealer-phone" autocomplete="off"></div>
-      <div class="field"><label for="dealer-address">Адрес</label><input type="text" id="dealer-address" autocomplete="off"></div>
-      <button class="btn small" id="save-dealer-btn">Сохранить данные</button>
     </div>
 
     <div class="card" id="push-card">
@@ -1577,8 +1568,9 @@ function documentOrgInfo(user) {
   if (owner.role === 'dealer' || owner.role === 'subdealer') {
     return {
       name: String(owner.name || '').trim(),
-      address: String(r.address || '').trim(),
+      address: '',
       phone: formatPhoneRu(owner.phone || r.phone || ''),
+      email: String(owner.email || '').trim(),
       kind: 'dealer',
     };
   }
@@ -1619,10 +1611,10 @@ function dealerRequisitesFor(user) {
     legal: String((user && user.name) || r.legal || '').trim(),
     inn: '',
     ogrn: '',
-    address: String(r.address || '').trim(),
-    city: String(r.city || '').trim(),
+    address: '',
+    city: '',
     phone: formatPhoneRu((user && user.phone) || r.phone || ''),
-    email: '',
+    email: String((user && user.email) || '').trim(),
     bank: '',
     person: String((user && user.name) || '').trim(),
   };
@@ -2695,7 +2687,7 @@ function assemblyItemHtml(entry) {
       <span class="status-chip ${st === 'done' ? 'done' : 'work'}">${esc(label)}</span>
     </div>
     <div class="order-client"><b>${esc(item.catName || '')}</b> — ${esc(item.variantName || '')} · ${esc(item.width)}×${esc(item.height)} мм · ${esc(item.qty)} шт${item.details ? ' · ' + esc(item.details) : ''}</div>
-    <div class="meta">Сборщик: ${esc(item.assemblerName || '—')} · Цена сборки: ${fmtMoney(pay)}${(Number(item.qty) || 1) > 1 ? ' × ' + esc(item.qty) + ' = ' + fmtMoney(totalPay) : ''}</div>
+    <div class="meta">Сборщик: ${esc(item.assemblerName || '—')} · ${isAssembler(currentUser) ? 'Ваша оплата за сборку' : 'Цена сборки'}: ${fmtMoney(pay)}${(Number(item.qty) || 1) > 1 ? ' × ' + esc(item.qty) + ' = ' + fmtMoney(totalPay) : ''}</div>
     <div class="assembly-actions">
       ${canAct && st === 'pending' ? `<button class="btn small" data-assembly-act="accept" data-order="${esc(order.id)}" data-idx="${idx}">Принять</button>` : ''}
       ${canAct && st === 'accepted' ? `<button class="btn small" data-assembly-act="done" data-order="${esc(order.id)}" data-idx="${idx}">Собрано</button>` : ''}
@@ -2737,7 +2729,8 @@ function renderAssembly() {
     const doneItems = items.filter(x => (x.item.assemblyStatus || 'pending') === 'done');
     const doneQty = doneItems.reduce((sum, x) => sum + (Number(x.item.qty) || 1), 0);
     const doneSum = doneItems.reduce((sum, x) => sum + (Number(x.item.assemblyPrice) || 0) * (Number(x.item.qty) || 1), 0);
-    listHtml = `<div class="card" style="padding:12px 14px;"><b>Собрано: ${doneQty} шт · Начислено за сборку: ${fmtMoney(doneSum)}</b></div>` + listHtml;
+    const allSum = items.reduce((sum, x) => sum + (Number(x.item.assemblyPrice) || 0) * (Number(x.item.qty) || 1), 0);
+    listHtml = `<div class="card" style="padding:12px 14px;"><b>Ваша оплата за сборку: ${fmtMoney(allSum)}</b> · Собрано: ${doneQty} шт · Начислено за сборку: ${fmtMoney(doneSum)}</div>` + listHtml;
   }
   el.innerHTML = listHtml;
   document.querySelectorAll('#assembly-list [data-assembly-act]').forEach(btn => btn.addEventListener('click', async () => {
@@ -3286,6 +3279,8 @@ function renderCart() {
   const balance = bonusBalanceForUser(currentUser);
   const bonusAllowed = isDealer(currentUser) && balance > 0 && cart.length > 0;
   const netTotal = Math.round(cartNetTotal(cart));
+  const totalLabel = $('cart-total-label');
+  if (totalLabel) totalLabel.textContent = isDealer(currentUser) ? 'цена для клиента' : 'итого';
   if (!bonusAllowed) bonusSpendRequested = false;
   const maxBonusNow = Math.max(0, Math.min(balance, netTotal));
   const bonusNow = bonusAllowed && bonusSpendRequested ? maxBonusNow : 0;
@@ -3304,13 +3299,12 @@ function renderCart() {
     bonusSkipBtn.textContent = bonusSpendRequested ? 'Не списывать' : 'Пропустить';
   }
   if (bonusStatus) bonusStatus.textContent = bonusAllowed && bonusSpendRequested
-    ? `Будет списано: ${fmtMoney(bonusNow)}. К оплате нам: ${fmtMoney(Math.max(0, netTotal - bonusNow))}.`
+    ? `Будет списано бонусов при оформлении: ${fmtMoney(bonusNow)}. Цена для клиента не изменится — бонусы уменьшат вашу сумму к оплате в заказе.`
     : '';
-  const toPay = Math.max(0, netTotal - bonusNow);
   const kpBtn = $('make-kp-btn');
   if (kpBtn) kpBtn.hidden = !kpAllowed;
   const cartHint = $('cart-hint');
-  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (dealerActor ? (isSubdealer(currentUser) ? `Ваша цена: ${fmtMoney(cartTotal(cart))}. ` : `Наша цена со скидкой ${DEALER_DISCOUNT_PCT}%: ${fmtMoney(netTotal)}. `) : '') + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.' + (bonusNow > 0 ? ` Списано бонусов: ${fmtMoney(bonusNow)}. К оплате нам: ${fmtMoney(toPay)}.` : '');
+  if (cartHint) cartHint.textContent = 'Цены указаны без монтажа и доставки, если не согласовано иное. ' + (isDealer(currentUser) ? 'В корзине показана цена для клиента. ' : '') + (kpAllowed ? '«Сформировать КП» и «Сформировать договор» откроют печатную форму. ' : '«Сформировать договор» откроет печатную форму. ') + '«Отправить заказ» отправит заказ владельцу.';
   ['make-kp-btn', 'make-contract-btn', 'send-order-btn', 'clear-cart-btn'].forEach(id => { $(id).disabled = empty; });
 }
 
@@ -3337,11 +3331,17 @@ function buildOrderMessage(order) {
   });
   lines.push('');
   const subtotal = Number(order.subtotal) || cartTotal(order.items || []);
-  if (Number(order.bonusUsed) > 0) {
-    lines.push(`Сумма изделий: ${fmtRub(subtotal)} ₽`);
-    lines.push(`Списаны бонусы: ${fmtRub(order.bonusUsed)} ₽`);
+  if (isDealerOrder(order)) {
+    lines.push(`Сумма изделий (дилерская): ${fmtRub(subtotal)} ₽`);
+    if (Number(order.bonusUsed) > 0) lines.push(`Списаны бонусы: ${fmtRub(order.bonusUsed)} ₽`);
+    lines.push(`Итого к оплате: ${fmtRub(order.total)} ₽`);
+  } else {
+    if (Number(order.bonusUsed) > 0) {
+      lines.push(`Сумма изделий: ${fmtRub(subtotal)} ₽`);
+      lines.push(`Списаны бонусы: ${fmtRub(order.bonusUsed)} ₽`);
+    }
+    lines.push(`Итого: ${fmtRub(order.total)} ₽`);
   }
-  lines.push(`Итого: ${fmtRub(order.total)} ₽`);
   return lines.join('\n').slice(0, 3900);
 }
 async function sendOrderToMax(order) {
@@ -3549,7 +3549,13 @@ function orderCardHtml(o, isOwner) {
   }
   const itemsHtml = (o.items || []).map(it => `<li><b>${esc(it.catName)}</b>: ${esc(it.details || '')}; ${esc(it.width)}×${esc(it.height)} мм; ${esc(it.qty)} шт × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.unitPrice * it.qty)}</li>`).join('');
   const bonusUsedVal = Number(o.bonusUsed) || 0;
-  const bonusLine = bonusUsedVal > 0 ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)}${isOwner ? ' · сумма изделий: ' + fmtMoney((Number(o.subtotal) || (Number(o.total) || 0) + bonusUsedVal)) : ''}</div>` : '';
+  const subtotalVal = Number(o.subtotal) || ((Number(o.total) || 0) + bonusUsedVal);
+  const bonusLine = bonusUsedVal > 0
+    ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)}</div>`
+    : '';
+  const pricingHtml = dealerOrder
+    ? `<div class="order-total">Сумма изделий (дилерская): ${fmtMoney(subtotalVal)}</div>${bonusLine}<div class="order-total"><b>Итого к оплате: ${fmtMoney(o.total)}</b></div>`
+    : `${bonusUsedVal > 0 ? `<div class="order-total" style="color:var(--orange,#f57c00); font-weight:600;">Списаны бонусы: −${fmtMoney(bonusUsedVal)} · сумма изделий: ${fmtMoney(subtotalVal)}</div>` : ''}<div class="order-total">Итого: ${fmtMoney(o.total)}</div>`;
   const sendStatusLabel = status === 'done' ? 'Готов' : (status === 'work' ? 'В работе' : (sent ? 'Отправлено' : 'Не отправлено'));
   const sendStatusClass = status === 'done' ? 'done' : (status === 'work' ? 'work' : (sent ? 'sent' : 'unsent'));
   return `<div class="order-card ${SHOW_ORDER_STATUSES && status === 'done' ? 'done' : ''}" data-order-id="${esc(o.id)}">
@@ -3562,8 +3568,7 @@ function orderCardHtml(o, isOwner) {
     </div>
     ${dealerOrder ? '' : `<div class="order-client">${clientParts.length ? clientParts.join(' · ') : '<span class="muted">Клиент не указан</span>'}</div>`}
     <ul class="order-items">${itemsHtml}</ul>
-    ${bonusLine}
-    <div class="order-total">Итого: ${fmtMoney(o.total)}</div>
+    ${pricingHtml}
     <div class="order-actions">
       <span class="send-status ${sendStatusClass}">${sendStatusLabel}</span>
       ${canMakeKp(currentUser) ? `<button class="btn small secondary" data-act="doc" data-doc="kp" data-id="${esc(o.id)}">КП</button>` : ''}
@@ -3595,6 +3600,16 @@ function autoSyncOrderStatuses(list) {
 }
 function renderOrders() {
   if (!currentUser) return;
+  if (isAssembler(currentUser)) {
+    const statCountEl = $('stat-count');
+    if (statCountEl) statCountEl.textContent = '0';
+    const statSumEl = $('stat-sum');
+    if (statSumEl) statSumEl.textContent = '0 ₽';
+    const ordersListEl = $('orders-list');
+    if (ordersListEl) ordersListEl.innerHTML = '';
+    renderAssembly();
+    return;
+  }
   const isOwner = isAdmin(currentUser);
   const searchEl = $('orders-search');
   const query = searchEl ? String(searchEl.value || '').trim().toLowerCase() : '';
@@ -3660,12 +3675,14 @@ function renderOrders() {
 }
 
 /* ============ Печатные формы ============ */
-function docHeaderHtml(org, hideBrand = false) {
-  const company = org && (org.name || org.address || org.phone)
+function docHeaderHtml(org, hideBrand = false, hideAddress = false) {
+  const address = hideAddress ? '' : (org && org.address ? org.address : '');
+  const company = org && (org.name || address || org.phone || org.email)
     ? `<div class="doc-company">
         ${org.name ? `<div class="doc-company-name">${esc(org.name)}</div>` : ''}
-        ${org.address ? `<div>${esc(org.address)}</div>` : ''}
+        ${address ? `<div>${esc(address)}</div>` : ''}
         ${org.phone ? `<div>${esc(org.phone)}</div>` : ''}
+        ${org.email ? `<div>${esc(org.email)}</div>` : ''}
       </div>`
     : '';
   const logo = hideBrand ? '' : `<img class="doc-logo" src="${logoDataUrl}" alt="СеткаМастер">`;
@@ -3677,10 +3694,22 @@ function docHeaderHtml(org, hideBrand = false) {
 function showsExecutorLine(docUser) {
   return !!docUser && docUser.role !== 'superowner' && docUser.role !== 'owner';
 }
+function docUserEmail(docUser) {
+  if (!docUser) return '';
+  if (docUser.email) return String(docUser.email).trim();
+  if (docUser.id && db && Array.isArray(db.users)) {
+    const u = db.users.find(x => x.id === docUser.id);
+    if (u && u.email) return String(u.email).trim();
+  }
+  return '';
+}
 function buildKpHtml(src, docUser = currentUser, visuals = []) {
   const isDealerDoc = !!(docUser && (docUser.role === 'dealer' || docUser.role === 'subdealer'));
   const c = (src && src.requisites) || requisitesForUser(docUser);
-  const org = (src && src.orgHeader) || documentOrgInfo(docUser);
+  const baseOrg = (src && src.orgHeader) || documentOrgInfo(docUser);
+  const org = isDealerDoc
+    ? { ...baseOrg, address: '', email: baseOrg.email || docUserEmail(docUser) }
+    : baseOrg;
   const items = src.items || [];
   const total = src.total != null ? src.total : cartTotal(items);
   const client = src.client || {};
@@ -3689,10 +3718,11 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
   const num = src.number ? `№ ${esc(src.number)} ` : '';
   const authorName = (docUser && docUser.name) || '________________';
   const authorPhone = formatPhoneRu((docUser && docUser.phone) || '');
+  const authorEmail = isDealerDoc ? docUserEmail(docUser) : '';
   const toParts = [];
   if (client.name) toParts.push(`Кому: ${esc(client.name)}`);
   if (client.phone) toParts.push(`Телефон: ${esc(client.phone)}`);
-  if (client.address) toParts.push(`Адрес: ${esc(client.address)}`);
+  if (client.address && !isDealerDoc) toParts.push(`Адрес: ${esc(client.address)}`);
   const rows = items.map((it, i) => `<tr>
     <td>${i + 1}</td>
     <td><b>${esc(it.catName)}</b><br><span class="doc-small">${esc(it.details || '')}</span></td>
@@ -3713,10 +3743,10 @@ function buildKpHtml(src, docUser = currentUser, visuals = []) {
     </div>`;
   }).join('');
   const execLine = showsExecutorLine(docUser)
-    ? `<div class="doc-to"><b>Исполнитель:</b> ${esc(authorName)}${authorPhone ? ' · тел.: ' + esc(authorPhone) : ''}</div>`
+    ? `<div class="doc-to"><b>Исполнитель:</b> ${esc(authorName)}${authorPhone ? ' · тел.: ' + esc(authorPhone) : ''}${authorEmail ? ' · e-mail: ' + esc(authorEmail) : ''}</div>`
     : '';
   return `<div class="docdoc">
-    ${docHeaderHtml(org, isDealerDoc)}
+    ${docHeaderHtml(org, isDealerDoc, isDealerDoc)}
     <h1>Коммерческое предложение</h1>
     <div class="doc-sub">${num}от ${dateStr}${docCity ? ' · г. ' + esc(docCity) : ''}</div>
     ${execLine}
@@ -3747,6 +3777,7 @@ function buildContractSnapshot(src, docUser) {
       id: user.id || '',
       name: user.name || '',
       phone: user.phone || '',
+      email: user.email || '',
       role: user.role || '',
     },
     orgHeader: JSON.parse(JSON.stringify(documentOrgInfo(user) || {})),
@@ -3783,19 +3814,23 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   const client = src.client || {};
   const isDealerDoc = !!(docUser && (docUser.role === 'dealer' || docUser.role === 'subdealer'));
   const c = (src && src.requisites) || requisitesForUser(docUser);
-  const org = (src && src.orgHeader) || documentOrgInfo(docUser);
+  const baseOrg = (src && src.orgHeader) || documentOrgInfo(docUser);
+  const org = isDealerDoc
+    ? { ...baseOrg, address: '', email: baseOrg.email || docUserEmail(docUser) }
+    : baseOrg;
   const dateStr = fmtDate(src.date);
   const docCity = isDealerDoc ? String(c.city || '').trim() : '';
   const isDraft = src.number == null || src.number === '';
   const num = isDraft ? '____' : String(src.number);
   const authorName = (docUser && docUser.name) || '________________';
   const authorPhone = formatPhoneRu((docUser && docUser.phone) || '');
+  const authorEmail = isDealerDoc ? docUserEmail(docUser) : '';
   let partySentence = '';
   let signContacts = '';
   if (isDealerDoc) {
-    const partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${c.address ? ', адрес: ' + esc(c.address) : ''}`;
+    const partyDetails = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}${authorEmail ? ', e-mail: ' + esc(authorEmail) : ''}`;
     partySentence = `${partyDetails}, именуемый в дальнейшем «Исполнитель», с одной стороны`;
-    signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}`;
+    signContacts = `${esc(authorName)}${authorPhone ? '<br>' + esc(authorPhone) : ''}${authorEmail ? '<br>' + esc(authorEmail) : ''}`;
   } else {
     const person = `${esc(authorName)}${authorPhone ? ', тел.: ' + esc(authorPhone) : ''}`;
     const hasLabel = showsExecutorLine(docUser);
@@ -3807,6 +3842,9 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
   const clientName = client.name || '________________________________';
   const clientPhone = client.phone || '________________';
   const clientAddress = client.address || '________________________________';
+  const clientSentence = isDealerDoc
+    ? `, и ${esc(clientName)}, тел.: ${esc(clientPhone)}`
+    : `, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}`;
   const rows = items.map((it, i) => `<tr>
     <td>${i + 1}</td>
     <td><b>${esc(it.catName)}</b><br><span class="doc-small">${esc(it.details || '')}</span></td>
@@ -3827,10 +3865,10 @@ function buildContractHtml(src, docUser = currentUser, visuals = []) {
     </div>`;
   }).join('');
   return `<div class="docdoc">
-    ${docHeaderHtml(org, isDealerDoc)}
+    ${docHeaderHtml(org, isDealerDoc, isDealerDoc)}
     <h1>${isDraft ? 'Проект договора' : 'Договор № ' + esc(num)}</h1>
     <div class="doc-sub">на изготовление и передачу изделий<br>${docCity ? 'г. ' + esc(docCity) + ' · ' : ''}${dateStr}${isDraft ? '<br>Номер будет присвоен после отправки заказа' : ''}</div>
-    <p class="doc-p">${partySentence}, и ${esc(clientName)}, проживающий по адресу: ${esc(clientAddress)}, тел.: ${esc(clientPhone)}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
+    <p class="doc-p">${partySentence}${clientSentence}, именуемый в дальнейшем «Заказчик», с другой стороны, заключили настоящий Договор о нижеследующем:</p>
     <div class="doc-section"><h3>1. Предмет договора</h3>
       <p>1.1. Исполнитель обязуется изготовить и передать Заказчику изделия (москитные сетки, системы гофре и комплектующие) по спецификации (Приложение № 1), а Заказчик обязуется принять и оплатить изделия.</p>
       <p>1.2. Изделия изготавливаются по размерам, цвету профиля, типу и цвету полотна, указанным Заказчиком при замере и приведённым в спецификации.</p>
@@ -4897,11 +4935,10 @@ function renderProfile() {
   $('profile-markup').value = Number(u.markup) || 0;
   const markupHint = $('markup-hint');
   if (markupHint) markupHint.textContent = isDealer
-    ? 'База для дилера — наши цены со скидкой 30%. Наценка прибавляется к цене дилера и показывается в расчёте, КП и договоре.'
+    ? 'База для дилера — наши цены со скидкой 30%. Наценка прибавляется к цене дилера — это цена для клиента в расчёте, корзине, КП и договоре.'
     : 'База для всех — чистая розница. Наценка прибавляется к рознице.';
   $('owner-company-card').hidden = !canEditCompany;
   $('partner-company-card').hidden = !isPartner;
-  $('dealer-company-card').hidden = !isDealerLike;
   const bonusCard = $('bonus-card');
   if (bonusCard) {
     const showBonus = isDealer;
@@ -4946,14 +4983,6 @@ function renderProfile() {
     $('partner-phone').readOnly = true;
     $('partner-address').readOnly = false;
   }
-  if (isDealerLike) {
-    $('dealer-name').value = u.name || '';
-    $('dealer-phone').value = formatPhoneRu(u.phone || '');
-    $('dealer-address').value = (u.requisites && u.requisites.address) || '';
-    $('dealer-name').readOnly = true;
-    $('dealer-phone').readOnly = true;
-    $('dealer-address').readOnly = false;
-  }
   $('app-pin-new').value = '';
   const pinSet = hasAppPin(u);
   $('app-lock-status').textContent = pinSet
@@ -4993,11 +5022,9 @@ async function saveProfile() {
   toast('Сохранено');
 }
 async function saveContactCard(kind) {
-  if (!currentUser) return;
-  const isPartner = kind === 'partner';
-  if (isPartner && (currentUser.role !== 'owner' || !PARTNER_ROLE_ENABLED)) return;
-  if (!isPartner && currentUser.role !== 'dealer' && currentUser.role !== 'subdealer') return;
-  const address = $(isPartner ? 'partner-address' : 'dealer-address').value.trim();
+  if (!currentUser || kind !== 'partner') return;
+  if (currentUser.role !== 'owner' || !PARTNER_ROLE_ENABLED) return;
+  const address = $('partner-address').value.trim();
   try {
     await sbRpc('update_my_requisites', { p_requisites: { ...(currentUser.requisites || {}), address } });
   } catch (e) {
@@ -5009,7 +5036,7 @@ async function saveContactCard(kind) {
   saveDb();
   refreshHeaderUser();
   renderProfile();
-  toast(isPartner ? 'Реквизиты партнёра сохранены' : 'Данные сохранены');
+  toast('Реквизиты партнёра сохранены');
 }
 async function saveMarkup() {
   if (!currentUser || ['measurer','installer','measurer_installer','assembler','subdealer'].includes(currentUser.role)) return;
@@ -5022,8 +5049,22 @@ async function saveMarkup() {
     return;
   }
   currentUser.markup = markup;
+  if (isDealer(currentUser)) {
+    const cart = getCart();
+    let changed = false;
+    cart.forEach(it => {
+      const retail = Number(it.retailPrice);
+      if (Number.isFinite(retail) && retail > 0) {
+        const montage = Number(it.montage) || 0;
+        it.unitPrice = (priceForUser(retail, currentUser) || 0) + montage;
+        changed = true;
+      }
+    });
+    if (changed) setCart(cart);
+  }
   saveDb();
   renderPrice();
+  renderCart();
   toast('Наценка сохранена');
 }
 async function saveCompany() {
@@ -5780,7 +5821,7 @@ function bindApp() {
       if (el.value !== lower) el.value = lower;
     });
   });
-  ['new-user-phone', 'profile-phone', 'company-phone', 'partner-phone', 'dealer-phone'].forEach(bindPhoneMask);
+  ['new-user-phone', 'profile-phone', 'company-phone', 'partner-phone'].forEach(bindPhoneMask);
 
   $('app-lock-submit-btn').addEventListener('click', unlockWithPin);
   $('app-lock-pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlockWithPin(); });
@@ -5959,7 +6000,7 @@ function bindApp() {
   $('save-markup-btn').addEventListener('click', saveMarkup);
   $('save-company-btn').addEventListener('click', saveCompany);
   $('save-partner-btn').addEventListener('click', () => saveContactCard('partner'));
-  $('save-dealer-btn').addEventListener('click', () => saveContactCard('dealer'));
+
   $('change-password-btn').addEventListener('click', changePassword);
   $('logout-btn').addEventListener('click', logout);
   const enablePushBtn = $('enable-push-btn');
