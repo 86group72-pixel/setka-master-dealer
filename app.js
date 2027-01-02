@@ -4673,31 +4673,50 @@ let opsTab = 'team';
 let wageCalcOpen = false;
 let matStockOpen = false;
 let matCostOpen = false;
-const MATERIAL_GROUPS = [
-  { id: 'profile', title: 'Профиль:', keys: ['profile_frame', 'profile_sash', 'profile_insert'] },
-  { id: 'canvas', title: 'Полотно:', keys: ['mesh', 'mesh_plisse', 'fabric_50', 'fabric_blackout'] },
-  { id: 'thread', title: 'Нить', keys: ['thread_plisse', 'thread_jaluzi'] },
-  { id: 'hardware', title: '', keys: ['rivets', 'stoppers', 'magnets', 'handles'] },
-  { id: 'accessories', title: 'Комплекты аксессуаров:', keys: ['accessories_mosquito', 'accessories_jaluzi', 'accessories_setki'] },
-  { id: 'other', title: 'Прочие материалы:', keys: [] },
+const MATERIAL_CATEGORIES = [
+  {
+    id: 'frame_mesh',
+    title: 'Рамочная сетка',
+    keys: ['mosquito_profile', 'mosquito_mesh', 'mosquito_corners', 'mosquito_handles', 'mosquito_cord', 'mosquito_fasteners'],
+  },
+  {
+    id: 'plisse',
+    title: 'Сетка плиссе · Перегородка · Мансарда',
+    keys: ['profile_frame', 'profile_sash', 'profile_insert', 'mesh_plisse', 'mesh', 'fabric_50', 'fabric_blackout', 'thread_plisse', 'rivets', 'stoppers', 'magnets', 'handles', 'accessories_setki', 'accessories_mosquito', 'accessories_jaluzi'],
+  },
+  {
+    id: 'jaluzi',
+    title: 'Жалюзи гофре',
+    keys: ['profile_sash_jaluzi', 'profile_insert', 'fabric_50_16', 'fabric_blackout_16', 'thread_jaluzi', 'rivets', 'accessories_jaluzi'],
+  },
+  { id: 'other', title: 'Прочие материалы', keys: [] },
 ];
 const MATERIAL_DEFS = [
-  { id: 'mat-profile-frame', key: 'profile_frame', group: 'profile', name: 'Рама', unit: 'м', wastePct: 5, locked: true },
-  { id: 'mat-profile-sash', key: 'profile_sash', group: 'profile', name: 'Створка', unit: 'м', wastePct: 5, locked: true },
-  { id: 'mat-profile-insert', key: 'profile_insert', group: 'profile', name: 'Вставка', unit: 'м', wastePct: 5, locked: true },
-  { id: 'mat-mesh', key: 'mesh', group: 'canvas', name: 'Москитная сетка (полотно)', unit: 'м²', wastePct: 5, locked: true },
-  { id: 'mat-mesh-plisse', key: 'mesh_plisse', group: 'canvas', name: 'Сетка плиссе', unit: 'м²', wastePct: 5, locked: true },
-  { id: 'mat-fabric-50', key: 'fabric_50', group: 'canvas', name: 'Ткань (50%)', unit: 'м²', wastePct: 5, locked: true },
-  { id: 'mat-fabric-blackout', key: 'fabric_blackout', group: 'canvas', name: 'Ткань блэкаут', unit: 'м²', wastePct: 5, locked: true },
-  { id: 'mat-thread-plisse', key: 'thread_plisse', group: 'thread', name: 'Нить для плиссе', unit: 'м', wastePct: 0, locked: true },
-  { id: 'mat-thread-jaluzi', key: 'thread_jaluzi', group: 'thread', name: 'Нить для жалюзи', unit: 'м', wastePct: 0, locked: true },
-  { id: 'mat-rivets', key: 'rivets', group: 'hardware', name: 'Заклёпки', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-stoppers', key: 'stoppers', group: 'hardware', name: 'Стопоры', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-magnets', key: 'magnets', group: 'hardware', name: 'Магнитные вставки', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-handles', key: 'handles', group: 'hardware', name: 'Ручки', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-accessories-mosquito', key: 'accessories_mosquito', group: 'accessories', name: 'Москитная сетка', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-accessories-jaluzi', key: 'accessories_jaluzi', group: 'accessories', name: 'Жалюзи', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-accessories-setki', key: 'accessories_setki', group: 'accessories', name: 'Сетки и перегородки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-mosquito-profile', key: 'mosquito_profile', group: 'frame_mesh', name: 'Рама', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-mosquito-mesh', key: 'mosquito_mesh', group: 'frame_mesh', name: 'Москитная сетка', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-mosquito-corners', key: 'mosquito_corners', group: 'frame_mesh', name: 'Уголки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-mosquito-handles', key: 'mosquito_handles', group: 'frame_mesh', name: 'Силиконовые ручки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-mosquito-cord', key: 'mosquito_cord', group: 'frame_mesh', name: 'Жгут', unit: 'м', wastePct: 0, locked: true },
+  { id: 'mat-mosquito-fasteners', key: 'mosquito_fasteners', group: 'frame_mesh', name: 'Крепления', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-profile-frame', key: 'profile_frame', group: 'plisse', name: 'Рама', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-profile-sash', key: 'profile_sash', group: 'plisse', name: 'Створка', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-profile-insert', key: 'profile_insert', group: 'plisse', name: 'Вставка', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-mesh', key: 'mesh', group: 'plisse', name: 'Москитная сетка (полотно)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-mesh-plisse', key: 'mesh_plisse', group: 'plisse', name: 'Сетка плиссе (20 мм)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-fabric-50', key: 'fabric_50', group: 'plisse', name: 'Ткань 20 мм (50%)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-fabric-blackout', key: 'fabric_blackout', group: 'plisse', name: 'Ткань 20 мм (блэкаут)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-profile-sash-jaluzi', key: 'profile_sash_jaluzi', group: 'jaluzi', name: 'Створка жалюзи', unit: 'м', wastePct: 5, locked: true },
+  { id: 'mat-fabric-50-16', key: 'fabric_50_16', group: 'jaluzi', name: 'Ткань 16 мм (50%)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-fabric-blackout-16', key: 'fabric_blackout_16', group: 'jaluzi', name: 'Ткань 16 мм (блэкаут)', unit: 'м²', wastePct: 5, locked: true },
+  { id: 'mat-thread-plisse', key: 'thread_plisse', group: 'plisse', name: 'Нить для плиссе', unit: 'м', wastePct: 0, locked: true },
+  { id: 'mat-thread-jaluzi', key: 'thread_jaluzi', group: 'jaluzi', name: 'Нить для жалюзи', unit: 'м', wastePct: 0, locked: true },
+  { id: 'mat-rivets', key: 'rivets', group: 'plisse', name: 'Заклёпки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-stoppers', key: 'stoppers', group: 'plisse', name: 'Стопоры', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-magnets', key: 'magnets', group: 'plisse', name: 'Магнитные вставки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-handles', key: 'handles', group: 'plisse', name: 'Ручки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-mosquito', key: 'accessories_mosquito', group: 'plisse', name: 'Москитная сетка', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-jaluzi', key: 'accessories_jaluzi', group: 'jaluzi', name: 'Жалюзи', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-setki', key: 'accessories_setki', group: 'plisse', name: 'Сетки и перегородки', unit: 'шт', wastePct: 0, locked: true },
 ];
 const MATERIAL_KEYS = new Set(MATERIAL_DEFS.map(m => m.key));
 const WAGE_CATS = [
@@ -4868,9 +4887,9 @@ function opsData() {
   const ops = c.__ops;
   if (!Array.isArray(ops.teamPayouts)) ops.teamPayouts = [];
   const migrated = migrateMaterials(ops.materials);
-  const schemaChanged = ops.materialsVersion !== 2 || migrated.changed;
+  const schemaChanged = ops.materialsVersion !== 3 || migrated.changed;
   ops.materials = migrated.materials;
-  ops.materialsVersion = 2;
+  ops.materialsVersion = 3;
   ops.materials.forEach(m => {
     if (!m.id) m.id = 'mat-' + Math.random().toString(36).slice(2, 9);
     if (!m.key) m.key = m.id;
@@ -5141,6 +5160,17 @@ function mcCurtainGeometry(cfg) {
   else rivetCount = 8;
   return { frameMm: 2 * (w - 10), step, waveCount, fabricAreaMm2: (w - 2) * 10 * waveCount, insertMm: 2 * (w - 2), threadPerUnitMm: threadPerUnit, threadCount: 2, rivetCount };
 }
+function mcFrameMeshRoll(w, h) {
+  const add = 20;
+  const candidates = [];
+  for (const rollMm of [1400, 1600]) {
+    if (h <= rollMm) candidates.push({ rollMm, cutMm: w + add, orientation: 'height-across' });
+    if (w <= rollMm) candidates.push({ rollMm, cutMm: h + add, orientation: 'width-across' });
+  }
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (a.rollMm * a.cutMm) - (b.rollMm * b.cutMm) || a.rollMm - b.rollMm || a.cutMm - b.cutMm);
+  return candidates[0];
+}
 function mcMansardExtra(variantName) {
   const vn = String(variantName || '');
   if (/2\s*в\s*1|2в1/i.test(vn)) return { meshType: 'antipyl', combined: true, fillLeft: 'mesh', fillRight: 'fabric', fabricColorRight: 'white' };
@@ -5195,6 +5225,11 @@ function mcConfigForItem(item) {
   const heightMm = Math.round(Number(item.height) || 0);
   const base = { widthMm, heightMm, quantity: 1, profileColor: item.profileColor || 'Белый', packaging: 'cardboard' };
   const handleCfg = mcHandleSashConfig(item);
+  if (cat === 'mosquito') {
+    const meshSource = item.fabricName || details;
+    const meshType = /Антипыль/i.test(meshSource) ? 'antipyl' : (/Премиум|Антимошка/i.test(meshSource) ? 'antimosquito' : 'standard');
+    return { ...base, type: 'frame_mesh', meshType };
+  }
   if (cat === 'mesh') {
     const isDouble = /Двух/i.test(variantName);
     const meshSource = item.fabricName || details;
@@ -5219,6 +5254,10 @@ function mcUsageForConfig(cfg) {
   const u = {
     profile_frame: 0, profile_sash: 0, profile_insert: 0,
     mesh: 0, mesh_plisse: 0, fabric_50: 0, fabric_blackout: 0,
+    fabric_50_16: 0, fabric_blackout_16: 0,
+    profile_sash_jaluzi: 0,
+    mosquito_profile: 0, mosquito_mesh: 0, mosquito_corners: 0,
+    mosquito_handles: 0, mosquito_cord: 0, mosquito_fasteners: 0,
     thread_plisse: 0, thread_jaluzi: 0,
     rivets: 0, stoppers: 0, magnets: 0, handles: 0,
     accessories_mosquito: 0, accessories_jaluzi: 0, accessories_setki: 0,
@@ -5227,12 +5266,23 @@ function mcUsageForConfig(cfg) {
   const t = cfg.type;
   const w = parseInt(cfg.widthMm, 10);
   const h = parseInt(cfg.heightMm, 10);
+  if (t === 'frame_mesh') {
+    const profileMm = Math.max(0, (w - 70) * 2 + (h - 70) * 2);
+    u.mosquito_profile += profileMm / 1000;
+    const roll = mcFrameMeshRoll(w, h);
+    if (roll) u.mosquito_mesh += (roll.rollMm / 1000) * (roll.cutMm / 1000);
+    u.mosquito_cord += Math.max(0, 2 * ((w - 40) + (h - 40))) / 1000;
+    u.mosquito_corners += 4;
+    u.mosquito_handles += 2;
+    u.mosquito_fasteners += (w > 2000 || h > 2000) ? 6 : 4;
+    return u;
+  }
   if (MATCUT_SHUTTER_TYPES.has(t)) {
     const geo = mcCurtainGeometry(cfg);
-    u.profile_frame += geo.frameMm / 1000;
+    u.profile_sash_jaluzi += geo.frameMm / 1000;
     u.profile_insert += geo.insertMm / 1000;
-    if (t === 'shutters_uyut_blackout') u.fabric_blackout += geo.fabricAreaMm2 / 1e6;
-    else u.fabric_50 += geo.fabricAreaMm2 / 1e6;
+    if (t === 'shutters_uyut_blackout') u.fabric_blackout_16 += geo.fabricAreaMm2 / 1e6;
+    else u.fabric_50_16 += geo.fabricAreaMm2 / 1e6;
     u.thread_jaluzi += (Math.floor(geo.threadPerUnitMm) * geo.threadCount) / 1000;
     u.rivets += geo.rivetCount;
     u.accessories_jaluzi += 1;
@@ -5361,31 +5411,36 @@ function renderMaterialsPane(mode) {
   ops.materials.forEach(m => { byKey[m.key] = m; });
   const custom = ops.materials.filter(m => !MATERIAL_KEYS.has(m.key));
   const totals = { stockCost: 0, usageCost: 0, wasteCost: 0, remainderCost: 0 };
-  const groupsHtml = MATERIAL_GROUPS.map(group => {
-    const items = group.id === 'other' ? custom : group.keys.map(k => byKey[k]).filter(Boolean);
-    if (!items.length) return '';
-    const rowsHtml = items.map(m => {
-      const st = matStats(m, usageMap);
+  const countedTotals = new Set();
+  const rowHtmlFor = m => {
+    const st = matStats(m, usageMap);
+    if (!countedTotals.has(m.key)) {
+      countedTotals.add(m.key);
       totals.stockCost += st.stockCost;
       totals.usageCost += st.usageCost;
       totals.wasteCost += st.wasteCost;
       totals.remainderCost += st.remainderCost;
-      const remStyle = st.remainder < 0 ? ' style="color:#b3261e;"' : '';
-      const summary = mode === 'cost'
-        ? `Наличие: <b>${fmtMoney(st.stockCost)}</b> · Расход: <b>${fmtMoney(st.usageCost)}</b> · Брак: <b>${fmtMoney(st.wasteCost)}</b> · Остаток: <b${st.remainderCost < 0 ? ' style="color:#b3261e;"' : ''}>${fmtMoney(st.remainderCost)}</b>`
-        : `Расход: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> · Брак: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> · Остаток: <b${remStyle}>${fmtQty(st.remainder)} ${esc(m.unit)}</b>${st.remainder < 0 ? ' — <span style="color:#b3261e;">недостача</span>' : ''}`;
-      const del = !MATERIAL_KEYS.has(m.key)
-        ? `<button type="button" class="mat-del" data-mat-del="${esc(m.id)}" title="Удалить материал" aria-label="Удалить материал">×</button>`
-        : '';
-      return `<div class="mat-row" data-mat-card="${esc(m.id)}">
+    }
+    const remStyle = st.remainder < 0 ? ' style="color:#b3261e;"' : '';
+    const summary = mode === 'cost'
+      ? `Наличие: <b>${fmtMoney(st.stockCost)}</b> · Расход: <b>${fmtMoney(st.usageCost)}</b> · Брак: <b>${fmtMoney(st.wasteCost)}</b> · Остаток: <b${st.remainderCost < 0 ? ' style="color:#b3261e;"' : ''}>${fmtMoney(st.remainderCost)}</b>`
+      : `Расход: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> · Брак: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> · Остаток: <b${remStyle}>${fmtQty(st.remainder)} ${esc(m.unit)}</b>${st.remainder < 0 ? ' — <span style="color:#b3261e;">недостача</span>' : ''}`;
+    const del = !MATERIAL_KEYS.has(m.key)
+      ? `<button type="button" class="mat-del" data-mat-del="${esc(m.id)}" title="Удалить материал" aria-label="Удалить материал">×</button>`
+      : '';
+    return `<div class="mat-row" data-mat-card="${esc(m.id)}">
         <div class="mat-name"><span class="mat-name-text">${esc(m.name)}</span><span class="mat-unit">${esc(m.unit)}</span>${del}</div>
         <input class="mat-input" type="number" inputmode="decimal" min="0" step="0.01" data-mat-id="${esc(m.id)}" data-mat-field="stock" value="${esc(m.stock)}" aria-label="Наличие ${esc(m.name)}">
         <input class="mat-input" type="number" inputmode="decimal" min="0" step="1" data-mat-id="${esc(m.id)}" data-mat-field="price" value="${esc(m.price)}" aria-label="Цена ${esc(m.name)}">
         <input class="mat-input" type="number" inputmode="decimal" min="0" max="100" step="0.5" data-mat-id="${esc(m.id)}" data-mat-field="wastePct" value="${esc(m.wastePct)}" aria-label="Брак ${esc(m.name)}">
         <div class="mat-calc">${summary}</div>
       </div>`;
-    }).join('');
-    return `<div class="mat-group">${group.title ? `<div class="mat-group-title">${esc(group.title)}</div>` : ''}${rowsHtml}</div>`;
+  };
+  const groupsHtml = MATERIAL_CATEGORIES.map(cat => {
+    const items = cat.id === 'other' ? custom : cat.keys.map(k => byKey[k]).filter(Boolean);
+    if (!items.length) return '';
+    const rowsHtml = items.map(rowHtmlFor).join('');
+    return `<div class="mat-group mat-cat-group" data-mat-category="${esc(cat.id)}">${cat.title ? `<div class="mat-cat-title">${esc(cat.title)}</div>` : ''}${rowsHtml}</div>`;
   }).join('');
   const table = `<div class="card mat-table-card"><div class="mat-table">
     <div class="mat-head"><span>Материал</span><span>Наличие</span><span>Цена, ₽</span><span>Брак, %</span></div>
