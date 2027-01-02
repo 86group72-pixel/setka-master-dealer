@@ -285,25 +285,55 @@
   .kp-visual-row figcaption { font-size: 10px; color: #555; margin-top: 3px; }
   @page { size: A4; margin: 12mm; }
   .cut-page { margin: 0 0 18px; }
-  .cut-page + .cut-page { border-top: 1px dashed #b8c2d0; padding-top: 18px; }
-  .cut-card { margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid; }
+  .cut-page + .cut-page { border-top: 1px dashed #9dc2eb; padding-top: 18px; }
+  .cut-card { margin: 0 0 14px; border: 2px solid #0B4E9B; border-radius: 14px; overflow: hidden; background: #fff; page-break-inside: avoid; break-inside: avoid; box-shadow: 0 5px 18px rgba(11,78,155,.12); }
+  .cut-brand { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: linear-gradient(135deg, #073B73 0%, #0B4E9B 58%, #1476C9 100%); color: #fff; border-bottom: 4px solid #F57C00; }
+  .cut-brand-logo { width: 44px; height: 44px; border-radius: 10px; object-fit: contain; background: #fff; padding: 3px; box-sizing: border-box; flex: 0 0 auto; }
+  .cut-brand-copy { flex: 1; min-width: 0; line-height: 1.05; }
+  .cut-brand-name { font-size: 19px; font-weight: 800; letter-spacing: -.4px; color: #fff; white-space: nowrap; }
+  .cut-brand-name span { color: #FF9A2E; }
+  .cut-brand-sub { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #cfe3ff; margin-top: 3px; font-weight: 700; }
+  .cut-brand-order { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.32); border-radius: 10px; padding: 6px 10px; text-align: right; line-height: 1.1; white-space: nowrap; }
+  .cut-brand-order span { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; color: #d7e8ff; }
+  .cut-brand-order b { font-size: 16px; color: #fff; }
+  .cut-body { padding: 8px 9px 9px; }
   .cut-table { width: 100%; border-collapse: collapse; }
-  .cut-table td { border: 1px solid #333; padding: 4px 8px; font-size: 9pt; vertical-align: top; }
-  .cut-table tr.cut-height-row td { font-weight: 800; }
-  .cut-table tr.cut-height-row td.cut-height-label { font-size: 17px; vertical-align: middle; }
-  .cut-table tr.cut-height-row td.cut-height-value { font-size: 30px; line-height: 1.05; padding: 10px 8px; text-align: right; white-space: nowrap; vertical-align: middle; }
-  .cut-title { text-align:center; font-size:12.5pt; font-weight:700; letter-spacing:0.3px; }
-  .cut-no { font-size:18pt; font-weight:800; letter-spacing:0.5px; }
-  .sketch-cell { width: 124px; text-align: center; vertical-align: middle; padding: 4px; }
-  .sketch-wrap { width: 116px; height: 172px; margin: 0 auto; }
-  .sketch-wrap .cut-3d-img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .cut-table td { border: 1px solid #b9d0ec; padding: 4px 8px; font-size: 9pt; vertical-align: top; color: #17263a; }
+  .cut-table td:first-child { color: #0B4E9B; }
+  .cut-table tr.cut-height-row td { font-weight: 800; background: #eef6ff; }
+  .cut-table tr.cut-height-row td.cut-height-label { font-size: 16px; vertical-align: middle; }
+  .cut-table tr.cut-height-row td.cut-height-value { font-size: 28px; line-height: 1.05; padding: 9px 8px; text-align: right; white-space: nowrap; vertical-align: middle; color: #0B4E9B; }
+  .cut-title { text-align: center; font-size: 12pt; font-weight: 800; letter-spacing: .2px; color: #0B4E9B; background: #eaf3ff; border-bottom: 2px solid #F57C00 !important; }
+  .cut-no { font-size: 17pt; font-weight: 800; letter-spacing: .5px; color: #F57C00; }
+  .cut-comment-head { border-top: 2px solid #0B4E9B !important; padding-top: 5px; font-weight: 700; color: #0B4E9B; }
+  .cut-comment-cell { height: 90px; vertical-align: top; text-align: left; white-space: pre-wrap; line-height: 1.45; background: #fcfeff; }
+  .sketch-cell { width: 166px; text-align: center; vertical-align: middle; padding: 5px 4px; background: #f7fbff; }
+  .sketch-wrap { width: 154px; margin: 0 auto; }
+  .cut-visual { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; }
+  .cut-visual-dim { font-size: 11px; font-weight: 800; color: #0B4E9B; line-height: 1.1; letter-spacing: .1px; }
+  .cut-dim-width { text-align: center; padding: 1px 6px; background: #eaf3ff; border-radius: 6px; }
+  .cut-visual-mid { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; }
+  .cut-visual-frame { position: relative; flex: 0 0 auto; width: 132px; padding: 4px; box-sizing: border-box; border: 1px solid #bfd6f1; border-radius: 10px; background: linear-gradient(180deg, #ffffff 0%, #f1f7ff 100%); box-shadow: 0 2px 7px rgba(11,78,155,.12); }
+  .cut-img-slot { width: 100%; display: block; line-height: 0; overflow: hidden; border-radius: 7px; background: #fff; }
+  .cut-img-slot svg, .sketch-wrap .cut-3d-img { width: 100%; height: auto; display: block; object-fit: contain; }
+  .cut-dim-height { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+  .cut-open-arrow { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; border-radius: 50%; background: rgba(245,124,0,.92); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(11,78,155,.4); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .cut-open-arrow svg { display: block; width: 26px; height: 26px; }
+  .cut-visual-caption { font-size: 9.5px; line-height: 1.25; font-weight: 700; color: #0B4E9B; text-align: center; width: 100%; overflow-wrap: anywhere; }
   .cut-footer { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  .cut-footer td { border: 1px solid #333; font-size: 8.5pt; padding: 4px 8px; }
+  .cut-footer td { border: 1px solid #b9d0ec; font-size: 8.5pt; padding: 4px 8px; color: #17263a; }
+  .cut-footer-brand { text-align: center; background: #eaf3ff; }
+  .cut-wordmark { font-size: 11pt; font-weight: 800; color: #0B4E9B; letter-spacing: -.2px; }
+  .cut-wordmark span { color: #F57C00; }
+  .cut-footer-tag { margin-left: 8px; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #557; }
+  .cut-foot-right { text-align: right; }
+  .cut-foot-size { text-align: right; font-weight: 700; color: #0B4E9B; }
   @media print {
     .cut-page { margin: 0; padding: 0; border: none !important; }
     .cut-page + .cut-page { border: none; padding: 0; }
     .cut-page { page-break-after: always; break-after: page; }
     .cut-page:last-child { page-break-after: auto; break-after: auto; }
+    .cut-card { box-shadow: none; }
   }
   @page { size: A4; margin: 8mm; }
   .notif-btn { margin-left: auto; position: relative; border: 2px solid var(--border); background: #fff; color: var(--blue); border-radius: 999px; padding: 7px 12px; font-weight: 800; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
