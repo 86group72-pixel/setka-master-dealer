@@ -4677,12 +4677,12 @@ const MATERIAL_CATEGORIES = [
   {
     id: 'frame_mesh',
     title: 'Рамочная сетка',
-    keys: ['mosquito_profile', 'mosquito_mesh', 'mosquito_corners', 'mosquito_handles', 'mosquito_cord', 'mosquito_fasteners'],
+    keys: ['mosquito_profile', 'mosquito_mesh', 'mosquito_corners', 'mosquito_handles', 'mosquito_cord', 'mosquito_fasteners', 'accessories_frame'],
   },
   {
     id: 'plisse',
     title: 'Сетка плиссе · Перегородка · Мансарда',
-    keys: ['profile_frame', 'profile_sash', 'profile_insert', 'mesh_plisse', 'mesh', 'fabric_50', 'fabric_blackout', 'thread_plisse', 'rivets', 'stoppers', 'magnets', 'handles', 'accessories_setki', 'accessories_mosquito', 'accessories_jaluzi'],
+    keys: ['profile_frame', 'profile_sash', 'profile_insert', 'mesh_plisse', 'mesh', 'fabric_50', 'fabric_blackout', 'thread_plisse', 'rivets', 'stoppers', 'magnets', 'handles', 'accessories_plisse'],
   },
   {
     id: 'jaluzi',
@@ -4698,6 +4698,7 @@ const MATERIAL_DEFS = [
   { id: 'mat-mosquito-handles', key: 'mosquito_handles', group: 'frame_mesh', name: 'Силиконовые ручки', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-mosquito-cord', key: 'mosquito_cord', group: 'frame_mesh', name: 'Жгут', unit: 'м', wastePct: 0, locked: true },
   { id: 'mat-mosquito-fasteners', key: 'mosquito_fasteners', group: 'frame_mesh', name: 'Крепления', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-frame', key: 'accessories_frame', group: 'frame_mesh', name: 'Аксессуары', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-profile-frame', key: 'profile_frame', group: 'plisse', name: 'Рама', unit: 'м', wastePct: 5, locked: true },
   { id: 'mat-profile-sash', key: 'profile_sash', group: 'plisse', name: 'Створка', unit: 'м', wastePct: 5, locked: true },
   { id: 'mat-profile-insert', key: 'profile_insert', group: 'plisse', name: 'Вставка', unit: 'м', wastePct: 5, locked: true },
@@ -4714,11 +4715,11 @@ const MATERIAL_DEFS = [
   { id: 'mat-stoppers', key: 'stoppers', group: 'plisse', name: 'Стопоры', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-magnets', key: 'magnets', group: 'plisse', name: 'Магнитные вставки', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-handles', key: 'handles', group: 'plisse', name: 'Ручки', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-accessories-mosquito', key: 'accessories_mosquito', group: 'plisse', name: 'Москитная сетка', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-accessories-jaluzi', key: 'accessories_jaluzi', group: 'jaluzi', name: 'Жалюзи', unit: 'шт', wastePct: 0, locked: true },
-  { id: 'mat-accessories-setki', key: 'accessories_setki', group: 'plisse', name: 'Сетки и перегородки', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-plisse', key: 'accessories_plisse', group: 'plisse', name: 'Аксессуары', unit: 'шт', wastePct: 0, locked: true },
+  { id: 'mat-accessories-jaluzi', key: 'accessories_jaluzi', group: 'jaluzi', name: 'Аксессуары', unit: 'шт', wastePct: 0, locked: true },
 ];
 const MATERIAL_KEYS = new Set(MATERIAL_DEFS.map(m => m.key));
+const DEPRECATED_MATERIAL_KEYS = new Set(['accessories_setki', 'accessories_mosquito']);
 const WAGE_CATS = [
   { key: 'mosquito', label: 'Рамочная сетка' },
   { key: 'mesh', label: 'Сетка плиссе' },
@@ -4820,8 +4821,7 @@ function migrateMaterialsOld(list) {
     setVals('thread_jaluzi', old.thread, { stock: false });
   }
   if (old.accessories) {
-    setVals('accessories_setki', old.accessories);
-    setVals('accessories_mosquito', old.accessories, { stock: false });
+    setVals('accessories_plisse', old.accessories);
     setVals('accessories_jaluzi', old.accessories, { stock: false });
   }
   ['rivets', 'stoppers', 'magnets', 'handles'].forEach(k => setVals(k, old[k]));
@@ -4847,8 +4847,21 @@ function migrateMaterials(list) {
   if (!hasNewSchema) return { materials: migrateMaterialsOld(list), changed: true };
   const byKey = {};
   list.forEach(m => { if (m && m.key) byKey[m.key] = m; });
+  let legacyAccessoryStock = 0;
+  let legacyAccessoryPrice = 0;
+  let legacyAccessoryWaste = 0;
+  DEPRECATED_MATERIAL_KEYS.forEach(k => {
+    const old = byKey[k];
+    if (!old) return;
+    legacyAccessoryStock += Number(old.stock) || 0;
+    if (!legacyAccessoryPrice) legacyAccessoryPrice = Number(old.price) || 0;
+    if (!legacyAccessoryWaste && old.wastePct !== undefined) legacyAccessoryWaste = Number(old.wastePct) || 0;
+  });
   const next = MATERIAL_DEFS.map(def => {
-    const old = byKey[def.key];
+    let old = byKey[def.key];
+    if (!old && def.key === 'accessories_plisse' && legacyAccessoryStock > 0) {
+      old = { price: legacyAccessoryPrice, stock: legacyAccessoryStock, wastePct: legacyAccessoryWaste };
+    }
     if (!old) return { ...def, price: 0, stock: 0 };
     return {
       ...def,
@@ -4861,7 +4874,7 @@ function migrateMaterials(list) {
   });
   let changed = next.length !== list.length;
   list.forEach(m => {
-    if (!m || !m.key || MATERIAL_KEYS.has(m.key)) return;
+    if (!m || !m.key || MATERIAL_KEYS.has(m.key) || DEPRECATED_MATERIAL_KEYS.has(m.key)) return;
     if (!next.some(x => x.key === m.key)) {
       next.push({
         id: m.id || ('mat-' + Math.random().toString(36).slice(2, 9)),
@@ -4876,6 +4889,7 @@ function migrateMaterials(list) {
       changed = true;
     }
   });
+  if (Array.from(DEPRECATED_MATERIAL_KEYS).some(k => byKey[k])) changed = true;
   return { materials: next, changed };
 }
 function opsData() {
@@ -4887,9 +4901,9 @@ function opsData() {
   const ops = c.__ops;
   if (!Array.isArray(ops.teamPayouts)) ops.teamPayouts = [];
   const migrated = migrateMaterials(ops.materials);
-  const schemaChanged = ops.materialsVersion !== 3 || migrated.changed;
+  const schemaChanged = ops.materialsVersion !== 4 || migrated.changed;
   ops.materials = migrated.materials;
-  ops.materialsVersion = 3;
+  ops.materialsVersion = 4;
   ops.materials.forEach(m => {
     if (!m.id) m.id = 'mat-' + Math.random().toString(36).slice(2, 9);
     if (!m.key) m.key = m.id;
@@ -5260,7 +5274,7 @@ function mcUsageForConfig(cfg) {
     mosquito_handles: 0, mosquito_cord: 0, mosquito_fasteners: 0,
     thread_plisse: 0, thread_jaluzi: 0,
     rivets: 0, stoppers: 0, magnets: 0, handles: 0,
-    accessories_mosquito: 0, accessories_jaluzi: 0, accessories_setki: 0,
+    accessories_frame: 0, accessories_plisse: 0, accessories_jaluzi: 0,
   };
   if (!cfg) return u;
   const t = cfg.type;
@@ -5275,6 +5289,7 @@ function mcUsageForConfig(cfg) {
     u.mosquito_corners += 4;
     u.mosquito_handles += 2;
     u.mosquito_fasteners += (w > 2000 || h > 2000) ? 6 : 4;
+    u.accessories_frame += 1;
     return u;
   }
   if (MATCUT_SHUTTER_TYPES.has(t)) {
@@ -5358,21 +5373,7 @@ function mcUsageForConfig(cfg) {
     else addMagnetic = twoSides;
   }
   if (addMagnetic) u.magnets += 2;
-  if (isMansard) {
-    if (combinedEffective) {
-      u.accessories_jaluzi += 1;
-      u.accessories_mosquito += 1;
-    } else if (leftKind === 'mesh' && rightKind === 'mesh') {
-      u.accessories_mosquito += twoSides ? 2 : 1;
-    } else if (leftKind === 'fabric' && rightKind === 'fabric') {
-      u.accessories_jaluzi += twoSides ? 2 : 1;
-    } else {
-      u.accessories_jaluzi += 1;
-      u.accessories_mosquito += 1;
-    }
-  } else {
-    u.accessories_setki += twoSides ? 2 : 1;
-  }
+  u.accessories_plisse += twoSides ? 2 : 1;
   const knob = mcKnobRow(cfg);
   if (knob) u.handles += Number(knob.qty) || 0;
   return u;
@@ -5423,8 +5424,8 @@ function renderMaterialsPane(mode) {
     }
     const remStyle = st.remainder < 0 ? ' style="color:#b3261e;"' : '';
     const summary = mode === 'cost'
-      ? `Наличие: <b>${fmtMoney(st.stockCost)}</b> · Расход: <b>${fmtMoney(st.usageCost)}</b> · Брак: <b>${fmtMoney(st.wasteCost)}</b> · Остаток: <b${st.remainderCost < 0 ? ' style="color:#b3261e;"' : ''}>${fmtMoney(st.remainderCost)}</b>`
-      : `Расход: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> · Брак: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> · Остаток: <b${remStyle}>${fmtQty(st.remainder)} ${esc(m.unit)}</b>${st.remainder < 0 ? ' — <span style="color:#b3261e;">недостача</span>' : ''}`;
+      ? `Наличие: <b>${fmtMoney(st.stockCost)}</b> · Расход: <b>${fmtMoney(st.usageCost)}</b> · Мусор: <b>${fmtMoney(st.wasteCost)}</b> · Остаток: <b${st.remainderCost < 0 ? ' style="color:#b3261e;"' : ''}>${fmtMoney(st.remainderCost)}</b>`
+      : `Расход: <b>${fmtQty(st.usage)} ${esc(m.unit)}</b> · Мусор: <b>${fmtQty(st.waste)} ${esc(m.unit)}</b> · Остаток: <b${remStyle}>${fmtQty(st.remainder)} ${esc(m.unit)}</b>${st.remainder < 0 ? ' — <span style="color:#b3261e;">недостача</span>' : ''}`;
     const del = !MATERIAL_KEYS.has(m.key)
       ? `<button type="button" class="mat-del" data-mat-del="${esc(m.id)}" title="Удалить материал" aria-label="Удалить материал">×</button>`
       : '';
@@ -5432,7 +5433,7 @@ function renderMaterialsPane(mode) {
         <div class="mat-name"><span class="mat-name-text">${esc(m.name)}</span><span class="mat-unit">${esc(m.unit)}</span>${del}</div>
         <input class="mat-input" type="number" inputmode="decimal" min="0" step="0.01" data-mat-id="${esc(m.id)}" data-mat-field="stock" value="${esc(m.stock)}" aria-label="Наличие ${esc(m.name)}">
         <input class="mat-input" type="number" inputmode="decimal" min="0" step="1" data-mat-id="${esc(m.id)}" data-mat-field="price" value="${esc(m.price)}" aria-label="Цена ${esc(m.name)}">
-        <input class="mat-input" type="number" inputmode="decimal" min="0" max="100" step="0.5" data-mat-id="${esc(m.id)}" data-mat-field="wastePct" value="${esc(m.wastePct)}" aria-label="Брак ${esc(m.name)}">
+        <input class="mat-input" type="number" inputmode="decimal" min="0" max="100" step="0.5" data-mat-id="${esc(m.id)}" data-mat-field="wastePct" value="${esc(m.wastePct)}" aria-label="Мусор ${esc(m.name)}">
         <div class="mat-calc">${summary}</div>
       </div>`;
   };
@@ -5443,14 +5444,14 @@ function renderMaterialsPane(mode) {
     return `<div class="mat-group mat-cat-group" data-mat-category="${esc(cat.id)}">${cat.title ? `<div class="mat-cat-title">${esc(cat.title)}</div>` : ''}${rowsHtml}</div>`;
   }).join('');
   const table = `<div class="card mat-table-card"><div class="mat-table">
-    <div class="mat-head"><span>Материал</span><span>Наличие</span><span>Цена, ₽</span><span>Брак, %</span></div>
+    <div class="mat-head"><span>Материал</span><span>Наличие</span><span>Цена, ₽</span><span>Мусор, %</span></div>
     ${groupsHtml || '<div class="empty">Материалов нет.</div>'}
   </div></div>`;
   const open = mode === 'stock' ? matStockOpen : matCostOpen;
   const title = mode === 'stock' ? 'Наличие материалов' : 'Стоимость материалов';
   const hint = mode === 'stock'
-    ? 'Наличие, цена и брак — общие для обеих вкладок. Остаток считается по картам раскроя.'
-    : 'Структура и поля те же, что в наличии. Стоимость считается по наличию, расходу, браку и остатку.';
+    ? 'Наличие, цена и мусор — общие для обеих вкладок. Остаток считается по картам раскроя.'
+    : 'Структура и поля те же, что в наличии. Стоимость считается по наличию, расходу, мусору и остатку.';
   const headCard = `<div class="card">
     <button type="button" class="wage-calc-toggle" data-mats-toggle="${mode}" aria-expanded="${open ? 'true' : 'false'}" aria-controls="mats-body-${mode}">
       <span>${title}</span><span class="wage-calc-arrow">${open ? '▴' : '▾'}</span>
@@ -5470,7 +5471,7 @@ function renderMaterialsPane(mode) {
         </div>
         <div class="field-row">
           <div class="field"><label for="new-mat-stock">Наличие</label><input class="mat-input" type="number" id="new-mat-stock" inputmode="decimal" min="0" step="0.01" value="0"></div>
-          <div class="field"><label for="new-mat-waste">Брак, %</label><input class="mat-input" type="number" id="new-mat-waste" inputmode="decimal" min="0" max="100" step="0.5" value="0"></div>
+          <div class="field"><label for="new-mat-waste">Мусор, %</label><input class="mat-input" type="number" id="new-mat-waste" inputmode="decimal" min="0" max="100" step="0.5" value="0"></div>
         </div>
         <button class="btn small" id="ops-add-mat-btn">Добавить материал</button>
       </div>
@@ -5481,7 +5482,7 @@ function renderMaterialsPane(mode) {
     ${table}
     <div class="mat-total" style="margin-top:10px;">
       <div>Стоимость наличия: ${fmtMoney(totals.stockCost)}</div>
-      <div>Расход по картам: ${fmtMoney(totals.usageCost)} · брак: ${fmtMoney(totals.wasteCost)}</div>
+      <div>Расход по картам: ${fmtMoney(totals.usageCost)} · мусор: ${fmtMoney(totals.wasteCost)}</div>
       <div>Стоимость остатка: ${fmtMoney(totals.remainderCost)}</div>
     </div>
     </div>`;
