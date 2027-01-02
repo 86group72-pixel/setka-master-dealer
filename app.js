@@ -2583,9 +2583,9 @@ function assemblyHandleSashConfig(item) {
   const handleVal = assemblyHandleValueFromItem(item);
   const sashVal = assemblySashValueFromItem(item);
   const cfg = { handle: 'none' };
-  if (handleVal === 'front') { cfg.handle = 'plastic'; cfg.handleSide = 'mount'; }
-  else if (handleVal === 'back') { cfg.handle = 'plastic'; cfg.handleSide = 'opposite'; }
-  else if (handleVal === 'both' || handleVal === 'both_handles') { cfg.handle = 'plastic'; cfg.handleSide = 'both'; }
+  if (handleVal === 'front') { cfg.handle = 'metal'; cfg.handleSide = 'mount'; }
+  else if (handleVal === 'back') { cfg.handle = 'metal'; cfg.handleSide = 'opposite'; }
+  else if (handleVal === 'both' || handleVal === 'both_handles') { cfg.handle = 'metal'; cfg.handleSide = 'both'; }
   if (sashVal === 'front') cfg.holeType = 'fromTheSideOfTheMount';
   else if (sashVal === 'back') cfg.holeType = 'fromTheOppositeSideOfTheMount';
   return cfg;
@@ -3567,8 +3567,8 @@ async function buildCuttingMap3d(order, html, pageItems, itemIdx) {
   const localCache = new Map();
   for (let i = 0; i < cards.length; i++) {
     const item = items[indexes[i]];
-    const wrap = cards[i].querySelector('.sketch-wrap');
-    if (!item || !wrap) continue;
+    const slot = cards[i].querySelector('.cut-img-slot');
+    if (!item || !slot) continue;
     let visual;
     try { visual = visualForItem(item); } catch (e) { continue; }
     const key = JSON.stringify(visual);
@@ -3586,7 +3586,7 @@ async function buildCuttingMap3d(order, html, pageItems, itemIdx) {
       localCache.set(key, shots);
     }
     if (shots && (shots.card || shots.front)) {
-      wrap.innerHTML = `<img class="cut-3d-img" src="${shots.card || shots.front}" alt="3D-модель изделия">`;
+      slot.innerHTML = `<img class="cut-3d-img" src="${shots.card || shots.front}" alt="3D-модель изделия">`;
     }
   }
   return container.innerHTML;
@@ -3605,6 +3605,11 @@ async function requestCuttingMap(order, itemIdx) {
     } catch (e) {
       console.warn('cutting map 3D render:', e);
     }
+    if (!String(logoDataUrl).startsWith('data:')) {
+      try { await loadLogoDataUrl(); } catch (e) { /* fallback path */ }
+    }
+    const logoSrc = logoDataUrl || 'logo.jpg';
+    html = html.replace(/__CUT_LOGO__/g, logoSrc);
     openDocModal(html, res.fileName || ('Карта-раскроя-' + fileStamp(new Date())), '', { kind: 'cutting', number: null, consumed: false });
   } catch (e) {
     console.warn('cutting map:', e);
@@ -5302,9 +5307,9 @@ function mcHandleSashConfig(item) {
     else if (/с двух сторон/i.test(sashSource)) sashVal = 'both';
   }
   const cfg = { handle: 'none' };
-  if (handleVal === 'front') { cfg.handle = 'plastic'; cfg.handleSide = 'mount'; }
-  else if (handleVal === 'back') { cfg.handle = 'plastic'; cfg.handleSide = 'opposite'; }
-  else if (handleVal === 'both_handles' || handleVal === 'both') { cfg.handle = 'plastic'; cfg.handleSide = 'both'; }
+  if (handleVal === 'front') { cfg.handle = 'metal'; cfg.handleSide = 'mount'; }
+  else if (handleVal === 'back') { cfg.handle = 'metal'; cfg.handleSide = 'opposite'; }
+  else if (handleVal === 'both_handles' || handleVal === 'both') { cfg.handle = 'metal'; cfg.handleSide = 'both'; }
   if (sashVal === 'front') cfg.holeType = 'fromTheSideOfTheMount';
   else if (sashVal === 'back') cfg.holeType = 'fromTheOppositeSideOfTheMount';
   else if (sashVal === 'both') cfg.holeType = 'fromTheSideOfTheMount';
