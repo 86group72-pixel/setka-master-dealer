@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'sm-dealer-v56';
+const CACHE_VERSION = 'sm-dealer-v57';
 const CORE_ASSETS = [
   './',
   'index.html',
