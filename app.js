@@ -4677,7 +4677,7 @@ const MATERIAL_CATEGORIES = [
   {
     id: 'frame_mesh',
     title: 'Рамочная сетка',
-    keys: ['mosquito_profile', 'mosquito_mesh', 'mosquito_corners', 'mosquito_handles', 'mosquito_cord', 'mosquito_fasteners', 'accessories_frame'],
+    keys: ['mosquito_profile', 'mosquito_mesh', 'mosquito_corners', 'mosquito_handles', 'mosquito_cord', 'accessories_frame'],
   },
   {
     id: 'plisse',
@@ -4697,7 +4697,6 @@ const MATERIAL_DEFS = [
   { id: 'mat-mosquito-corners', key: 'mosquito_corners', group: 'frame_mesh', name: 'Уголки', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-mosquito-handles', key: 'mosquito_handles', group: 'frame_mesh', name: 'Силиконовые ручки', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-mosquito-cord', key: 'mosquito_cord', group: 'frame_mesh', name: 'Жгут', unit: 'м', wastePct: 0, locked: true },
-  { id: 'mat-mosquito-fasteners', key: 'mosquito_fasteners', group: 'frame_mesh', name: 'Крепления', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-accessories-frame', key: 'accessories_frame', group: 'frame_mesh', name: 'Аксессуары', unit: 'шт', wastePct: 0, locked: true },
   { id: 'mat-profile-frame', key: 'profile_frame', group: 'plisse', name: 'Рама', unit: 'м', wastePct: 5, locked: true },
   { id: 'mat-profile-sash', key: 'profile_sash', group: 'plisse', name: 'Створка', unit: 'м', wastePct: 5, locked: true },
@@ -4719,7 +4718,7 @@ const MATERIAL_DEFS = [
   { id: 'mat-accessories-jaluzi', key: 'accessories_jaluzi', group: 'jaluzi', name: 'Аксессуары', unit: 'шт', wastePct: 0, locked: true },
 ];
 const MATERIAL_KEYS = new Set(MATERIAL_DEFS.map(m => m.key));
-const DEPRECATED_MATERIAL_KEYS = new Set(['accessories_setki', 'accessories_mosquito']);
+const DEPRECATED_MATERIAL_KEYS = new Set(['accessories_setki', 'accessories_mosquito', 'mosquito_fasteners']);
 const WAGE_CATS = [
   { key: 'mosquito', label: 'Рамочная сетка' },
   { key: 'mesh', label: 'Сетка плиссе' },
@@ -4850,9 +4849,11 @@ function migrateMaterials(list) {
   let legacyAccessoryStock = 0;
   let legacyAccessoryPrice = 0;
   let legacyAccessoryWaste = 0;
+  let legacyFastener = null;
   DEPRECATED_MATERIAL_KEYS.forEach(k => {
     const old = byKey[k];
     if (!old) return;
+    if (k === 'mosquito_fasteners') { legacyFastener = old; return; }
     legacyAccessoryStock += Number(old.stock) || 0;
     if (!legacyAccessoryPrice) legacyAccessoryPrice = Number(old.price) || 0;
     if (!legacyAccessoryWaste && old.wastePct !== undefined) legacyAccessoryWaste = Number(old.wastePct) || 0;
@@ -4861,6 +4862,15 @@ function migrateMaterials(list) {
     let old = byKey[def.key];
     if (!old && def.key === 'accessories_plisse' && legacyAccessoryStock > 0) {
       old = { price: legacyAccessoryPrice, stock: legacyAccessoryStock, wastePct: legacyAccessoryWaste };
+    }
+    if (def.key === 'accessories_frame' && legacyFastener) {
+      const base = old || {};
+      old = {
+        ...base,
+        stock: (Number(base.stock) || 0) + (Number(legacyFastener.stock) || 0),
+        price: Number(base.price) || Number(legacyFastener.price) || 0,
+        wastePct: base.wastePct !== undefined ? base.wastePct : legacyFastener.wastePct,
+      };
     }
     if (!old) return { ...def, price: 0, stock: 0 };
     return {
@@ -4901,9 +4911,9 @@ function opsData() {
   const ops = c.__ops;
   if (!Array.isArray(ops.teamPayouts)) ops.teamPayouts = [];
   const migrated = migrateMaterials(ops.materials);
-  const schemaChanged = ops.materialsVersion !== 4 || migrated.changed;
+  const schemaChanged = ops.materialsVersion !== 5 || migrated.changed;
   ops.materials = migrated.materials;
-  ops.materialsVersion = 4;
+  ops.materialsVersion = 5;
   ops.materials.forEach(m => {
     if (!m.id) m.id = 'mat-' + Math.random().toString(36).slice(2, 9);
     if (!m.key) m.key = m.id;
@@ -5271,7 +5281,7 @@ function mcUsageForConfig(cfg) {
     fabric_50_16: 0, fabric_blackout_16: 0,
     profile_sash_jaluzi: 0,
     mosquito_profile: 0, mosquito_mesh: 0, mosquito_corners: 0,
-    mosquito_handles: 0, mosquito_cord: 0, mosquito_fasteners: 0,
+    mosquito_handles: 0, mosquito_cord: 0,
     thread_plisse: 0, thread_jaluzi: 0,
     rivets: 0, stoppers: 0, magnets: 0, handles: 0,
     accessories_frame: 0, accessories_plisse: 0, accessories_jaluzi: 0,
@@ -5288,7 +5298,6 @@ function mcUsageForConfig(cfg) {
     u.mosquito_cord += Math.max(0, 2 * ((w - 40) + (h - 40))) / 1000;
     u.mosquito_corners += 4;
     u.mosquito_handles += 2;
-    u.mosquito_fasteners += (w > 2000 || h > 2000) ? 6 : 4;
     u.accessories_frame += 1;
     return u;
   }
