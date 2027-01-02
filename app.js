@@ -2450,8 +2450,8 @@ function visualForCurrent() {
     optIndex,
     direction: state.direction || 'left',
     handle: state.handle === 'none' ? 'both_recesses' : (state.handle === 'front' ? 'front_handle' : 'both_handles'),
-    handleSide: state.handle,
-    sashSide: state.sash,
+    handleSide: hasHandleChoice() ? (state.handle || 'none') : 'none',
+    sashSide: hasHandleChoice() ? (state.sash || 'none') : 'none',
     lowThreshold: (c.id === 'mesh' || c.id === 'partition') && !!state.lowerThreshold,
     noFrame: c.id === 'curtain',
     fabricColor: fc,
@@ -2518,6 +2518,17 @@ function visualForItem(it) {
     else if (/Ручка\s+спереди/i.test(handleMatch) || /ручка:\s*С\s+лицевой/i.test(handleMatch)) handle = 'front_handle';
     else if (/Ручки\s+с\s+двух\s+сторон/i.test(handleMatch) || /ручка:\s*С\s+обратной/i.test(handleMatch)) handle = 'both_handles';
   }
+  const hasHandleSash = cat === 'mesh' || cat === 'partition' || cat === 'mansard';
+  let handleSideVal = 'none';
+  let sashSideVal = 'none';
+  if (hasHandleSash) {
+    if (it.handleValue && HANDLE_OPTIONS.some(o => o.value === it.handleValue)) handleSideVal = it.handleValue;
+    else if (base.handleSide && HANDLE_OPTIONS.some(o => o.value === base.handleSide)) handleSideVal = base.handleSide;
+    else handleSideVal = assemblyHandleValueFromItem(it);
+    if (it.sashValue && SASH_OPTIONS.some(o => o.value === it.sashValue)) sashSideVal = it.sashValue;
+    else if (base.sashSide && SASH_OPTIONS.some(o => o.value === base.sashSide)) sashSideVal = base.sashSide;
+    else sashSideVal = assemblySashValueFromItem(it);
+  }
   if ((cat === 'mesh' || cat === 'partition') && !variant.includes('Двухстворчатая')) {
     optIndex = dir === 'up' ? 2 : 0;
   } else if (cat === 'mesh' || cat === 'partition') {
@@ -2530,8 +2541,8 @@ function visualForItem(it) {
     matIndex, optIndex,
     direction: dir,
     handle,
-    handleSide: it.handleValue || base.handleSide || '',
-    sashSide: it.sashValue || base.sashSide || '',
+    handleSide: handleSideVal,
+    sashSide: sashSideVal,
     lowThreshold: (cat === 'mesh' || cat === 'partition') && (it.lowerThreshold === true || base.lowThreshold === true || details.includes('низкий порог')),
     noFrame: cat === 'curtain',
     fabricColor: fabricForShow,
@@ -3416,6 +3427,8 @@ async function renderKpShots(visual) {
     optIndex: visual.optIndex || 0,
     direction: visual.direction || 'left',
     handle: visual.handle || 'both_handles',
+    handleSide: visual.handleSide || '',
+    sashSide: visual.sashSide || '',
     lowThreshold: !!visual.lowThreshold,
     noFrame: !!visual.noFrame,
     fabricColor: visual.fabricColor || 'Белый',
@@ -3526,6 +3539,58 @@ async function showCartDoc(kind) {
     kpDocBusy = false;
   }
 }
+function cuttingPageItemIndexes(order, itemIdx) {
+  const items = Array.isArray(order && order.items) ? order.items : [];
+  let entries = items.map((item, index) => ({ item, index }));
+  if (itemIdx != null) entries = entries.filter(e => e.index === Number(itemIdx));
+  if (currentUser && currentUser.role === 'assembler') {
+    entries = entries.filter(e => e.item && e.item.assemblerId === currentUser.id);
+  }
+  const out = [];
+  for (const e of entries) {
+    const cat = e.item && e.item.catId;
+    if (!['mosquito', 'mesh', 'curtain', 'partition', 'mansard'].includes(cat)) continue;
+    const qty = Math.max(1, Math.round(Number(e.item.qty) || 1));
+    for (let k = 0; k < qty; k++) out.push(e.index);
+  }
+  return out;
+}
+async function buildCuttingMap3d(order, html, pageItems, itemIdx) {
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  const cards = Array.from(container.querySelectorAll('.cut-card'));
+  if (!cards.length) return html;
+  const items = Array.isArray(order && order.items) ? order.items : [];
+  const indexes = Array.isArray(pageItems) && pageItems.length === cards.length
+    ? pageItems.map(Number)
+    : cuttingPageItemIndexes(order, itemIdx);
+  const localCache = new Map();
+  for (let i = 0; i < cards.length; i++) {
+    const item = items[indexes[i]];
+    const wrap = cards[i].querySelector('.sketch-wrap');
+    if (!item || !wrap) continue;
+    let visual;
+    try { visual = visualForItem(item); } catch (e) { continue; }
+    const key = JSON.stringify(visual);
+    let shots = localCache.get(key) || kpVisualCache.get(key);
+    if (!shots || !shots.card) {
+      try {
+        shots = await renderKpShots(visual);
+        kpVisualCache.set(key, shots);
+        localCache.set(key, shots);
+      } catch (e) {
+        console.warn('cutting map 3D:', e);
+        continue;
+      }
+    } else {
+      localCache.set(key, shots);
+    }
+    if (shots && (shots.card || shots.front)) {
+      wrap.innerHTML = `<img class="cut-3d-img" src="${shots.card || shots.front}" alt="3D-модель изделия">`;
+    }
+  }
+  return container.innerHTML;
+}
 async function requestCuttingMap(order, itemIdx) {
   if (!canUseCuttingMap(currentUser)) return;
   try {
@@ -3534,7 +3599,13 @@ async function requestCuttingMap(order, itemIdx) {
     if (itemIdx != null) body.itemIdx = Number(itemIdx);
     const res = await sbRequest('/functions/v1/cutting-map', { method: 'POST', body });
     if (!res || !res.html) throw new Error((res && res.error) || 'Карта раскроя недоступна');
-    openDocModal(res.html, res.fileName || ('Карта-раскроя-' + fileStamp(new Date())), '', { kind: 'cutting', number: null, consumed: false });
+    let html = res.html;
+    try {
+      html = await buildCuttingMap3d(order, res.html, res.pageItems, itemIdx);
+    } catch (e) {
+      console.warn('cutting map 3D render:', e);
+    }
+    openDocModal(html, res.fileName || ('Карта-раскроя-' + fileStamp(new Date())), '', { kind: 'cutting', number: null, consumed: false });
   } catch (e) {
     console.warn('cutting map:', e);
     toast('Не удалось открыть карту раскроя: ' + (e.message || e));
