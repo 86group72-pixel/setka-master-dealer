@@ -296,6 +296,7 @@
   .cut-no { font-size:18pt; font-weight:800; letter-spacing:0.5px; }
   .sketch-cell { width: 124px; text-align: center; vertical-align: middle; padding: 4px; }
   .sketch-wrap { width: 116px; height: 172px; margin: 0 auto; }
+  .sketch-wrap .cut-3d-img { width: 100%; height: 100%; display: block; object-fit: contain; }
   .cut-footer { width: 100%; border-collapse: collapse; margin-top: 8px; }
   .cut-footer td { border: 1px solid #333; font-size: 8.5pt; padding: 4px 8px; }
   @media print {
